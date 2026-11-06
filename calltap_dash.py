@@ -167,12 +167,13 @@ class Supervisor:
 
             # 麦克风这道闸:任何进程占麦(排除我们自己的录音进程)
             mic_hot = any(p["mic"] and p["pid"] not in ours for p in procs)
-            # 在出声的候选 app(排除系统基础进程、空名字、我们自己)
-            cands = [p for p in procs if p["out"] and p["label"].strip()
+            # 只录白名单通话 app(COMMS),且该 app 自己在占麦或出声任一:
+            #   FaceTime=avconferenced 通话时占麦但 OUT 常是 '-'(靠 MIC 认);
+            #   微信/Zoom 无 helper 占麦,靠主进程 OUT 认。
+            # 配合下面的 mic_hot 闸(全局有人占麦),挡掉"通话 app 只响个提示音"的误触发。
+            # 不收 cands=任意出声 app,否则 Chrome/Infuse 放视频时别处占麦就被误录(见 2026-11-01)。
+            comms = [p for p in procs if is_comms(p["label"]) and (p["out"] or p["mic"])
                      and p["pid"] not in ours and not is_infra(p["label"])]
-            # 只录白名单通话 app(COMMS):占麦 + 随便哪个 app 出声 ≠ 通话,
-            # 否则 Chrome/Infuse 放视频时只要别处占着麦就被误录(见 2026-11-01 清理)。
-            comms = [p for p in cands if is_comms(p["label"])]
             chosen = comms
             chosen_p = chosen[0] if chosen else None
 
@@ -183,8 +184,8 @@ class Supervisor:
             }
 
             if self.rec and self.rec.running():
-                # 续录:只看所录 app 是否还在出声
-                still = any(self.rec.query.lower() in p["label"].lower() and p["out"]
+                # 续录:所录 app 还在占麦或出声任一就继续(FaceTime 靠 MIC,别只看 OUT)
+                still = any(self.rec.query.lower() in p["label"].lower() and (p["out"] or p["mic"])
                             for p in procs if p["pid"] not in ours)
                 if still:
                     self.idle_since = None
