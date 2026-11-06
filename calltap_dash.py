@@ -15,7 +15,7 @@ import http.server, socketserver, urllib.parse, shutil
 HOME     = os.path.expanduser("~")
 HERE     = os.path.dirname(os.path.abspath(__file__))   # 二进制与本脚本同目录(随 Area 走,搬家不用改)
 CALLTAP  = os.path.join(HERE, "calltap")
-REC_ROOT = os.path.join(HOME, "CallTap")                # 录音是运行产物,留本地、不进 iCloud
+REC_ROOT = os.path.join(HOME, "CallTap")                # user data;~/CallTap 软链→ 20_Areas/Call_Recording/recordings(iCloud)
 PORT     = int(os.environ.get("CALLTAP_PORT", "7788"))
 FFMPEG   = shutil.which("ffmpeg") or "ffmpeg"
 AFINFO   = shutil.which("afinfo") or "afinfo"

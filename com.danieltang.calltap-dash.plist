@@ -8,11 +8,11 @@
     <key>ProgramArguments</key>
     <array>
         <string>/opt/homebrew/bin/python3</string>
-        <string>/Users/danieltang/Documents/20_Areas/Call_Recording/calltap_dash.py</string>
+        <string>/Users/danieltang/Developer/calltap/calltap_dash.py</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/danieltang/Documents/20_Areas/Call_Recording</string>
+    <string>/Users/danieltang/Developer/calltap</string>
 
     <key>EnvironmentVariables</key>
     <dict>
