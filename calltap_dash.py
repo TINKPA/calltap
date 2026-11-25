@@ -23,6 +23,16 @@ AFINFO   = shutil.which("afinfo") or "afinfo"
 START_CONFIRM = 1.5    # 起录前,条件需持续这么多秒(滤瞬时抖动)
 IDLE_LIMIT    = 6.0    # 所录 app 停止出声这么多秒后收尾
 
+# 误录闸(2026-11-25):屏幕共享(Screen Sharing.app 高性能模式)的音频走 avconferenced,
+# 一开就占麦,看起来跟 FaceTime 一模一样 → 11-24 晚到 11-25 午误录 4 段/约 25 GB(对方声道全程数字静音)。
+# 判据:对方声道从起录起一直是纯静音 → 不是通话。calltap 每秒报 "LEVEL remote=.. mic=..";
+SOUND_DB        = -80.0   # 对方声道峰值高于这个才算"有声音"(数字静音报 -120)
+NO_REMOTE_SS    = 90      # 屏幕共享开着且录的是 avconferenced:对方一直没声音这么多秒 → 停录并丢弃
+REMOTE_GONE_SS  = 600     # 屏幕共享开着、对方有过声音后又连续这么多秒没声音 → 通话早结束、是屏幕共享在占麦,停录(保留)
+# 没开屏幕共享时一律不按"对方没声音"停录/丢弃:Zoom 里别人全静音、你一个人讲很久是正常的
+# (11-24 那场就是),丢了就丢了你自己的声音。
+TRASH           = os.path.join(HOME, ".Trash")
+
 # 纯系统/基础音频进程:它们出声不算"通话 app",从 tap 目标里排除(不是分应用规则,
 # 只是一张"这些肯定不是通话对象"的共用黑名单)。注意不排除 avconferenced(=FaceTime)。
 INFRA = ["mediaremoted", "audiomxd", "systemsoundserverd", "controlcenter", "powerchime",
@@ -75,6 +85,33 @@ def calltap_list():
                         "out": m.group(3) == "yes", "label": m.group(4)})
     return res
 
+_LEVEL   = re.compile(r"^LEVEL remote=(-?[\d.]+) mic=(-?[\d.]+)")
+_STARTED = re.compile(r"开始录音 → (.+)$")
+
+def screen_sharing_on():
+    try:
+        return subprocess.run(["pgrep", "-x", "Screen Sharing"], capture_output=True).returncode == 0
+    except Exception:
+        return False
+
+def trash_when_done(rec, logfn):
+    """等 calltap 收尾退出后,把这段误录挪进废纸篓(不 rm,可从废纸篓找回)。"""
+    def run():
+        try:
+            rec.proc.wait(timeout=30)
+        except Exception:
+            pass
+        d = rec.dir
+        if not d or not os.path.isdir(d):
+            logfn("[dash] 误录目录找不到,未丢弃: %s" % d); return
+        dst = os.path.join(TRASH, os.path.basename(d))
+        try:
+            shutil.move(d, dst)
+            logfn("[dash] 误录已移到废纸篓: %s" % os.path.basename(d))
+        except Exception as e:
+            logfn("[dash] 移废纸篓失败: %s" % e)
+    threading.Thread(target=run, daemon=True).start()
+
 # ---------- 录音子进程 ----------
 class Rec:
     def __init__(self, query, label, logfn):
@@ -86,6 +123,11 @@ class Rec:
                                      stdout=slave, stderr=slave, stdin=slave, close_fds=True)
         os.close(slave)
         self.start_t = time.time()
+        self.dir = None              # calltap 打印"开始录音 → <dir>"后填上
+        self.got_level = False       # 收到过 LEVEL 行(旧二进制没有,则不启用误录闸)
+        self.ever_remote = False     # 对方声道出现过声音
+        self.last_remote = self.start_t
+        self.remote_db = self.mic_db = None
         logfn("[dash] 通话开始 → 起录 %s (record %s, pid %d)" % (label, query, self.proc.pid))
         threading.Thread(target=self._read, args=(logfn,), daemon=True).start()
 
@@ -102,6 +144,17 @@ class Rec:
             while b"\n" in buf:
                 line, buf = buf.split(b"\n", 1)
                 s = line.decode("utf-8", "replace").rstrip("\r")
+                m = _LEVEL.match(s)
+                if m:                       # 每秒一行,不进日志
+                    self.remote_db, self.mic_db = float(m.group(1)), float(m.group(2))
+                    self.got_level = True
+                    if self.remote_db > SOUND_DB:
+                        self.ever_remote = True
+                        self.last_remote = time.time()
+                    continue
+                d = _STARTED.search(s)
+                if d:
+                    self.dir = d.group(1).strip()
                 if s.strip():
                     logfn("[%s] %s" % (self.label, s))
 
@@ -122,6 +175,7 @@ class Supervisor:
         self.rec = None
         self.active_since = None     # 起录条件开始满足的时刻
         self.idle_since = None       # 所录 app 停止出声的时刻
+        self.suppress = None         # 被误录闸停掉的 app(query):它松开麦/停声之前不再起录
         self.snapshot = {"mic_hot": False, "out_apps": [], "chosen": None}
         self.log = []
         self.lock = threading.Lock()
@@ -183,7 +237,9 @@ class Supervisor:
                 "chosen": friendly(chosen_p["label"]) if chosen_p else None,
             }
 
-            if self.rec and self.rec.running():
+            if self.rec and self.rec.running() and self._false_alarm(now):
+                pass
+            elif self.rec and self.rec.running():
                 # 续录:所录 app 还在占麦或出声任一就继续(FaceTime 靠 MIC,别只看 OUT)
                 still = any(self.rec.query.lower() in p["label"].lower() and (p["out"] or p["mic"])
                             for p in procs if p["pid"] not in ours)
@@ -199,6 +255,17 @@ class Supervisor:
                         self.idle_since = None
             else:
                 self.rec = None
+                if self.suppress:
+                    mine = [p for p in procs if self.suppress.lower() in p["label"].lower()]
+                    if any(p["out"] for p in mine):
+                        # 那个 app 开始出声了(例如屏幕共享还开着时真来了个 FaceTime)→ 解除,照常起录
+                        self._log("[dash] %s 开始出声,解除误录屏蔽" % self.suppress)
+                        self.suppress = None
+                    elif any(p["mic"] for p in mine):
+                        chosen_p = None          # 还是那次误录的源头,只占麦不出声,不再起录
+                    else:
+                        self._log("[dash] %s 已松开麦克风,恢复监听" % self.suppress)
+                        self.suppress = None
                 if mic_hot and chosen_p:
                     if self.active_since is None:
                         self.active_since = now
@@ -212,6 +279,30 @@ class Supervisor:
                 else:
                     self.active_since = None
             time.sleep(1.2)
+
+    def _false_alarm(self, now):
+        """误录闸:对方声道长时间纯静音 → 停录;从没出过声的整段丢进废纸篓。返回是否已处理。"""
+        r = self.rec
+        if not r.got_level:
+            return False
+        silent = now - r.last_remote
+        if silent < NO_REMOTE_SS:
+            return False                 # 便宜的早退,省得每轮都 pgrep
+        if not ("avconferenced" in r.query.lower() and screen_sharing_on()):
+            return False
+        if not r.ever_remote:
+            self._log("[dash] 误录:屏幕共享开着,对方 %d 秒一直没声音 → 停录并丢弃 %s" % (int(silent), r.label))
+            r.stop()
+            trash_when_done(r, self._log)
+        elif silent >= REMOTE_GONE_SS:
+            self._log("[dash] 对方已 %d 分钟没声音,通话应已结束 → 收尾 %s(保留)" % (int(silent // 60), r.label))
+            r.stop()
+        else:
+            return False
+        self.suppress = r.query
+        self.rec = None
+        self.idle_since = None
+        return True
 
     def recording(self):
         return self.rec is not None and self.rec.running()
