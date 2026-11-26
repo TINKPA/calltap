@@ -18,6 +18,11 @@ Core Audio 进程 tap 录对方(进程输出),AVAudioEngine 录本机麦;本地�
 二进制 `calltap` 不进 git(`.gitignore`),用 `swiftc` 现编;看板用 `__file__` 定位同目录的二进制。
 录音写到 `~/CallTap`(该路径是软链 → Area 的 `recordings/`,所以引擎里写死 `~/CallTap` 也落在 iCloud)。
 
+**压缩**:引擎录的是 48 kHz Float32 CAF(一小时两路约 2.8 GB)。看板后台每 60 秒扫一遍,
+`.caf` 静止满 2 分钟(已收尾)的目录转成 AAC `remote.m4a`(双声道 96k)/ `mic.m4a`(单声道 64k),
+约 70 MB/小时;ffprobe 核对时长一致后 `.caf` 挪进废纸篓(`<目录>__<轨>.caf`),失败则保留 caf 并记日志。
+看板读取优先 `.m4a`,没有再用 `.caf`。
+
 ## 检测规则
 
 - **起录** = 有进程占麦 **且** 有白名单通话 app(`COMMS`:FaceTime/avconferenced、微信/xinWeChat、Zoom…)在出声。

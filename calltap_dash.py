@@ -19,6 +19,7 @@ REC_ROOT = os.path.join(HOME, "CallTap")                # user data;~/CallTap �
 PORT     = int(os.environ.get("CALLTAP_PORT", "7788"))
 FFMPEG   = shutil.which("ffmpeg") or "ffmpeg"
 AFINFO   = shutil.which("afinfo") or "afinfo"
+FFPROBE  = shutil.which("ffprobe") or "ffprobe"
 
 START_CONFIRM = 1.5    # 起录前,条件需持续这么多秒(滤瞬时抖动)
 IDLE_LIMIT    = 6.0    # 所录 app 停止出声这么多秒后收尾
@@ -32,6 +33,15 @@ REMOTE_GONE_SS  = 600     # 屏幕共享开着、对方有过声音后又连续�
 # 没开屏幕共享时一律不按"对方没声音"停录/丢弃:Zoom 里别人全静音、你一个人讲很久是正常的
 # (11-24 那场就是),丢了就丢了你自己的声音。
 TRASH           = os.path.join(HOME, ".Trash")
+
+# 压缩(2026-11-25):calltap 录的是 48 kHz Float32 CAF,一小时两路约 2.8 GB(11-25 共 86 段 31 GB)。
+# 录完满 SETTLE 秒后台转 AAC m4a(约 70 MB/小时),时长核对一致后 CAF 挪进废纸篓(不 rm)。
+# 对方声道保留双声道(有的 app 会送立体声);麦克风单声道(早期内置麦阵列录成 3 声道,一并混成单声道)。
+COMPRESS = [("remote", ["-ac", "2", "-b:a", "96k"]),
+            ("mic",    ["-ac", "1", "-b:a", "64k"])]
+SETTLE   = 120    # .caf 最后一次写入后等这么多秒才压(确认已收尾)
+CAF_HDR  = 4096   # 只有文件头、0 字节音频的空 caf(微信 tap 没拿到数据时)= 这么大,不压
+_compress_failed = set()   # 压缩失败过的 caf,本次运行不再重试(否则每分钟刷一遍日志)
 
 # 纯系统/基础音频进程:它们出声不算"通话 app",从 tap 目标里排除(不是分应用规则,
 # 只是一张"这些肯定不是通话对象"的共用黑名单)。注意不排除 avconferenced(=FaceTime)。
@@ -111,6 +121,79 @@ def trash_when_done(rec, logfn):
         except Exception as e:
             logfn("[dash] 移废纸篓失败: %s" % e)
     threading.Thread(target=run, daemon=True).start()
+
+def _probe_dur(path):
+    try:
+        out = subprocess.run([FFPROBE, "-v", "error", "-show_entries", "format=duration",
+                              "-of", "default=nw=1:nk=1", path],
+                             capture_output=True, text=True, timeout=60).stdout.strip()
+        return float(out)
+    except Exception:
+        return None
+
+def track_file(d, track):
+    """这一路的录音文件:压过的 m4a 优先,没压的 caf。"""
+    for ext in (".m4a", ".caf"):
+        f = os.path.join(d, track + ext)
+        if os.path.exists(f):
+            return f
+    return os.path.join(d, track + ".caf")
+
+def compress_dir(d, logfn):
+    """把 d 里的 remote.caf / mic.caf 转 m4a;核对时长后 caf 进废纸篓。返回省下的字节数。"""
+    saved = 0
+    dst_m = os.stat(d).st_mtime            # 列表按目录 mtime 排序,压完还原,顺序不乱
+    for track, opts in COMPRESS:
+        src = track_file(d, track)
+        if not os.path.exists(src):
+            continue
+        dst = os.path.join(d, track + ".m4a")
+        tmp = os.path.join(d, "." + track + ".tmp.m4a")
+        if os.path.getsize(src) <= CAF_HDR or src in _compress_failed:
+            continue
+        r = subprocess.run([FFMPEG, "-hide_banner", "-nostats", "-y", "-i", src, "-c:a", "aac", *opts,
+                            "-movflags", "+faststart", tmp], capture_output=True, text=True)
+        a, b = _probe_dur(src), _probe_dur(tmp)
+        if r.returncode != 0 or a is None or b is None or abs(a - b) > max(0.5, a * 0.001):
+            logfn("[dash] 压缩失败,保留 caf: %s/%s (rc=%s, %s vs %s 秒)"
+                  % (os.path.basename(d), track, r.returncode, a, b))
+            _compress_failed.add(src)
+            if os.path.exists(tmp):
+                shutil.move(tmp, os.path.join(TRASH, "%s__%s.failed.m4a" % (os.path.basename(d), track)))
+            continue
+        st = os.stat(src)
+        os.replace(tmp, dst)
+        os.utime(dst, (st.st_atime, st.st_mtime))
+        saved += st.st_size - os.path.getsize(dst)
+        shutil.move(src, os.path.join(TRASH, "%s__%s.caf" % (os.path.basename(d), track)))
+    try:
+        os.utime(d, (time.time(), dst_m))
+    except OSError:
+        pass
+    return saved
+
+def compress_pending(logfn, skip=None):
+    """扫一遍 REC_ROOT,把已收尾(caf 静止满 SETTLE 秒)且不在录的目录压掉。"""
+    now = time.time()
+    for d in sorted(glob.glob(os.path.join(REC_ROOT, "*"))):
+        if not os.path.isdir(d) or (skip and os.path.realpath(d) == os.path.realpath(skip)):
+            continue
+        cafs = [f for f in (os.path.join(d, t + ".caf") for t, _ in COMPRESS)
+                if os.path.exists(f) and os.path.getsize(f) > CAF_HDR and f not in _compress_failed]
+        if not cafs or any(now - os.path.getmtime(f) < SETTLE for f in cafs):
+            continue
+        saved = compress_dir(d, logfn)
+        if saved:
+            logfn("[dash] 已压缩 %s,省 %.0f MB" % (os.path.basename(d), saved / 1e6))
+
+def compressor_loop(logfn):
+    while True:
+        try:
+            r = sup.rec
+            compress_pending(logfn, skip=(r.dir if r and r.running() else None))
+        except Exception as e:
+            logfn("[dash] 压缩扫描出错: %s" % e)
+        time.sleep(60)
 
 # ---------- 录音子进程 ----------
 class Rec:
@@ -336,8 +419,8 @@ def _app_of(name):
     return FRIENDLY.get(prefix, prefix)
 
 def session_meta(d):
-    remote = os.path.join(d, "remote.caf")
-    mic    = os.path.join(d, "mic.caf")
+    remote = track_file(d, "remote")
+    mic    = track_file(d, "mic")
     name   = os.path.basename(d)
     if os.path.exists(remote) and (time.time() - os.path.getmtime(remote) < 3):
         return {"name": name, "app": _app_of(name), "dir": d, "dur": None,
@@ -532,7 +615,7 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u.path == "/api/reveal":
             d = os.path.join(REC_ROOT, os.path.basename(q.get("name", [""])[0]))
             if os.path.isdir(d):
-                subprocess.Popen(["open", "-R", os.path.join(d, "remote.caf")])
+                subprocess.Popen(["open", "-R", track_file(d, "remote")])
             self._send(200, '{"ok":true}')
         else:
             self._send(404, '{"err":"not found"}')
@@ -604,6 +687,7 @@ if __name__ == "__main__":
     print("规则: 占麦(排除本录音) + 有非系统 app 出声 → 录那个 app;它停声 %gs 后收尾" % IDLE_LIMIT)
     if os.environ.get("CALLTAP_AUTOSTART") == "1":
         sup.start()
+    threading.Thread(target=compressor_loop, args=(lambda m: sup._log(m),), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
