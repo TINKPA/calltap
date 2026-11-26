@@ -98,6 +98,15 @@ def calltap_list():
 _LEVEL   = re.compile(r"^LEVEL remote=(-?[\d.]+) mic=(-?[\d.]+)")
 _STARTED = re.compile(r"开始录音 → (.+)$")
 
+# 有"语音输入/按住说话/语音消息"的聊天 app:它们占麦不一定在通话,必须在出声(OUT)才起录。
+# 会议类(Zoom/腾讯会议/Teams…)和 FaceTime 不在此列:占麦就是在开会,全员静音时也没有 OUT,
+# 只认 OUT 会漏掉开头(11-24 那场 Zoom 对方大半程静音)。
+NEED_OUT = ["xinwechat", "wechat", "telegram", "whatsapp", "feishu", "lark", "dingtalk"]
+
+def mic_only_ok(label):
+    l = label.lower()
+    return not any(k in l for k in NEED_OUT)
+
 def screen_sharing_on():
     try:
         return subprocess.run(["pgrep", "-x", "Screen Sharing"], capture_output=True).returncode == 0
@@ -309,7 +318,10 @@ class Supervisor:
             #   微信/Zoom 无 helper 占麦,靠主进程 OUT 认。
             # 配合下面的 mic_hot 闸(全局有人占麦),挡掉"通话 app 只响个提示音"的误触发。
             # 不收 cands=任意出声 app,否则 Chrome/Infuse 放视频时别处占麦就被误录(见 2026-11-01)。
-            comms = [p for p in procs if is_comms(p["label"]) and (p["out"] or p["mic"])
+            # 微信等聊天 app(NEED_OUT)只占麦不算:语音输入/按住说话也占麦但不出声,
+            # 11-06~11-21 因此误录 32 段 6~57 秒、对方声道全空的"通话"。微信真通话时主进程会出声。
+            comms = [p for p in procs if is_comms(p["label"])
+                     and (p["out"] or (p["mic"] and mic_only_ok(p["label"])))
                      and p["pid"] not in ours and not is_infra(p["label"])]
             chosen = comms
             chosen_p = chosen[0] if chosen else None

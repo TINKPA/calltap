@@ -27,6 +27,7 @@ Core Audio 进程 tap 录对方(进程输出),AVAudioEngine 录本机麦;本地�
 
 - **起录** = 有进程占麦 **且** 有白名单通话 app(`COMMS`:FaceTime/avconferenced、微信/xinWeChat、Zoom…)在出声。
 - **只录白名单 app**(`chosen = comms`),不"见声就录"。
+- 白名单 app 占麦**或**出声即算在通话(FaceTime 通话时 OUT 常是 `-`、会议全员静音时也没 OUT);但微信等有语音输入/语音消息的聊天 app(`NEED_OUT`)必须在**出声**才起录,只占麦不算(11-06~11-21 因语音输入误录 32 段空"通话")。
 - tap 目标:FaceTime=`avconferenced`、微信=`xinWeChat`、Zoom=`us.zoom.xos`(实测均有效)。
 - `mic` 轨在切耳机/内置设备时自动重连续录(监听 `AVAudioEngineConfigurationChange` + 写入心跳重试);`remote` 轨不受设备切换影响。
 
