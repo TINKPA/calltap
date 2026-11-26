@@ -144,7 +144,7 @@ def compress_dir(d, logfn):
     saved = 0
     dst_m = os.stat(d).st_mtime            # 列表按目录 mtime 排序,压完还原,顺序不乱
     for track, opts in COMPRESS:
-        src = track_file(d, track)
+        src = os.path.join(d, track + ".caf")
         if not os.path.exists(src):
             continue
         dst = os.path.join(d, track + ".m4a")
@@ -624,7 +624,7 @@ class H(http.server.BaseHTTPRequestHandler):
         name  = os.path.basename(q.get("name", [""])[0])
         track = "mic" if q.get("track", ["remote"])[0] == "mic" else "remote"
         d = os.path.join(REC_ROOT, name)
-        src = os.path.join(d, track + ".caf")
+        src = track_file(d, track)
         if not os.path.exists(src):
             self._send(404, '{"err":"no file"}'); return
         out = os.path.join(d, ".dash_%s_fs.m4a" % track)
