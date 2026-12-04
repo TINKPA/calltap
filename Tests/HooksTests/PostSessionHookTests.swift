@@ -140,11 +140,14 @@ private func manifest() -> SessionManifest {
 
 @Test func backgroundChildHoldingStderrDoesNotBlock() async throws {
     let box = try Sandbox()
-    let hook = PostSessionHook(executable: try box.script("sleep 3 & echo done >&2; exit 0"))
+    let finished = box.root.appending(path: "background-finished")
+    let hook = PostSessionHook(executable: try box.script(
+        "(sleep 3; touch '\(finished.path)') & echo done >&2; exit 0"))
     let status = try await hook.run(sessionDir: box.sessionDir, manifest: manifest())
     #expect(status.exitCode == 0)
     #expect(!status.timedOut)
-    #expect(status.duration < 2.9)   // well under the background `sleep 3`; CI runners are slow
+    // Returned without waiting for the background child, which still holds stderr.
+    #expect(!FileManager.default.fileExists(atPath: finished.path))
     #expect(status.stderrTail == "done\n")
 }
 

@@ -44,30 +44,20 @@ struct HookProcess: Sendable {
 
         let stderr = TailReader(fd: stderrPipe.read, limit: stderrLimit)
         let stdinChannel = Self.feed(stdin, to: stdinPipe.write)
-        let timedOut = OSAllocatedUnfairLock(initialState: false)
-        let watchdog = Task { [timeout, killGrace] in
-            try await Task.sleep(for: .seconds(timeout))
-            timedOut.withLock { $0 = true }
-            kill(-pid, SIGTERM)
-            try await Task.sleep(for: .seconds(killGrace))
-            // A process forking while the group is signalled can miss the signal, so
-            // repeat SIGKILL until the group is empty (ESRCH), for at most two seconds.
-            for _ in 0..<40 {
-                if kill(-pid, SIGKILL) == -1 && errno == ESRCH { break }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-        }
+        // The watchdog runs on GCD, not the cooperative pool: when the pool is busy
+        // (seen on 3-core CI runners) a Task.sleep can wake seconds late, and the
+        // signals must not wait for it.
+        let watchdog = Watchdog(pid: pid, timeout: timeout, killGrace: killGrace)
         let status = await withTaskCancellationHandler {
             await Self.waitForExit(pid)
         } onCancel: {
             kill(-pid, SIGTERM)
         }
-        if timedOut.withLock({ $0 }) {
+        let timedOut = watchdog.leaderExited()
+        if timedOut {
             // The leader may exit on SIGTERM while children that ignore it live on in its
-            // group: let the watchdog deliver the group's SIGKILL after the grace period.
-            _ = try? await watchdog.value
-        } else {
-            watchdog.cancel()
+            // group: wait for the watchdog to deliver the group's SIGKILL.
+            await watchdog.finished()
         }
         // A background child may hold stdin open without reading it; stop writing either way.
         stdinChannel.close(flags: .stop)
@@ -75,7 +65,7 @@ struct HookProcess: Sendable {
 
         let signal = status & 0x7f
         let code = signal == 0 ? (status >> 8) & 0xff : 128 + signal
-        return Outcome(exitCode: code, stderrTail: tail, timedOut: timedOut.withLock { $0 })
+        return Outcome(exitCode: code, stderrTail: tail, timedOut: timedOut)
     }
 
     private func spawn(stdin: Int32, stderr: Int32) throws -> pid_t {
@@ -210,4 +200,73 @@ private func withCStrings<R>(_ strings: [String], _ body: ([UnsafeMutablePointer
     let pointers = strings.map { strdup($0) } + [nil]
     defer { pointers.forEach { free($0) } }
     return body(pointers)
+}
+
+/// SIGTERM to the hook's process group at the timeout, then SIGKILL after the
+/// grace period, repeated until the group is empty (a process forking while the
+/// group is signalled can miss one signal). Timers run on a GCD queue.
+private final class Watchdog: Sendable {
+    private struct State {
+        var fired = false
+        var done = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let pid: pid_t
+    private let killGrace: TimeInterval
+    private let queue = DispatchQueue(label: "calltap.hook.watchdog")
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    init(pid: pid_t, timeout: TimeInterval, killGrace: TimeInterval) {
+        self.pid = pid
+        self.killGrace = killGrace
+        queue.asyncAfter(deadline: .now() + timeout) { [self] in fire() }
+    }
+
+    private func fire() {
+        let proceed = state.withLock { s -> Bool in
+            guard !s.done else { return false }
+            s.fired = true
+            return true
+        }
+        guard proceed else { return }
+        kill(-pid, SIGTERM)
+        queue.asyncAfter(deadline: .now() + killGrace) { [self] in killGroup(attempt: 0) }
+    }
+
+    private func killGroup(attempt: Int) {
+        let empty = kill(-pid, SIGKILL) == -1 && errno == ESRCH
+        if empty || attempt >= 40 {
+            let waiters = state.withLock { s -> [CheckedContinuation<Void, Never>] in
+                s.done = true
+                defer { s.waiters = [] }
+                return s.waiters
+            }
+            waiters.forEach { $0.resume() }
+        } else {
+            queue.asyncAfter(deadline: .now() + 0.05) { [self] in killGroup(attempt: attempt + 1) }
+        }
+    }
+
+    /// Called once the leader has been reaped. Returns whether the timeout fired;
+    /// if it did not, the watchdog is disarmed.
+    func leaderExited() -> Bool {
+        state.withLock { s in
+            if s.fired { return true }
+            s.done = true
+            return false
+        }
+    }
+
+    /// Resumes once the group's SIGKILL has been delivered.
+    func finished() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let resumeNow = state.withLock { s -> Bool in
+                if s.done { return true }
+                s.waiters.append(c)
+                return false
+            }
+            if resumeNow { c.resume() }
+        }
+    }
 }
