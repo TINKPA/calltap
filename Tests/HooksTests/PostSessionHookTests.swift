@@ -142,7 +142,7 @@ private func manifest() -> SessionManifest {
     let box = try Sandbox()
     let finished = box.root.appending(path: "background-finished")
     let hook = PostSessionHook(executable: try box.script(
-        "(sleep 3; touch '\(finished.path)') & echo done >&2; exit 0"))
+        "(sleep 10; touch '\(finished.path)') & echo done >&2; exit 0"))
     let status = try await hook.run(sessionDir: box.sessionDir, manifest: manifest())
     #expect(status.exitCode == 0)
     #expect(!status.timedOut)

@@ -172,8 +172,8 @@ private final class TailReader: Sendable {
     /// Waits for EOF at most `grace` seconds, then stops reading and returns what arrived.
     func finish(within grace: TimeInterval) async -> Data {
         let state = self.state
-        let deadline = Task {
-            try await Task.sleep(for: .seconds(grace))
+        // A GCD timer, like the watchdog's: a busy cooperative pool must not stretch the grace.
+        let deadline = DispatchWorkItem {
             let waiter = state.withLock { s -> CheckedContinuation<Void, Never>? in
                 s.finished = true
                 defer { s.waiter = nil }
@@ -181,6 +181,7 @@ private final class TailReader: Sendable {
             }
             waiter?.resume()
         }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + grace, execute: deadline)
         await withCheckedContinuation { continuation in
             let ready = state.withLock { s -> Bool in
                 if s.finished { return true }

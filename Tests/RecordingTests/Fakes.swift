@@ -17,6 +17,7 @@ final class Locked<Value: Sendable>: @unchecked Sendable {
         set { lock.withLock { $0 = newValue } }
     }
     func mutate(_ change: @Sendable (inout Value) -> Void) { lock.withLock { change(&$0) } }
+    func withLock<R: Sendable>(_ body: @Sendable (inout Value) -> R) -> R { lock.withLock { body(&$0) } }
 }
 
 func scratchDirectory(_ name: String = "calltap-rec") -> URL {

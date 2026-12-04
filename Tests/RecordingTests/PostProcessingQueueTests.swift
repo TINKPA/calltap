@@ -17,6 +17,8 @@ final class QueueHarness: Sendable {
     let failCompress = Locked(false)
     /// Compress answers "not settled" for these sessions until the time given.
     let unsettledUntil = Locked<[UUID: Date]>([:])
+    /// Compress answers "not settled, 0.3 s left" the first time only, however late that is.
+    let unsettledOnce = Locked<Set<UUID>>([])
 
     var stateFile: URL { root.appendingPathComponent("support/queue.json") }
 
@@ -27,11 +29,17 @@ final class QueueHarness: Sendable {
     func makeQueue(store: SessionStore? = nil, offlineRetrySeconds: TimeInterval = 60) -> PostProcessingQueue {
         let log = log, title = summaryTitle, options = options
         let availability = transcriberAvailability, failCompress = failCompress, unsettled = unsettledUntil
+        let unsettledOnce = unsettledOnce
         return PostProcessingQueue(
             store: store ?? self.store, stateFile: stateFile, options: { options.value },
             engines: ProcessingEngines(
                 compress: { id, store, progress in
                     let folder = try await store.folder(for: id).url
+                    let firstTry = unsettledOnce.withLock { $0.remove(id) != nil }
+                    if firstTry {
+                        log.add("unsettled \(folder.lastPathComponent)")
+                        throw Compressor.Failure.notSettled(secondsLeft: 0.3)
+                    }
                     if let until = unsettled.value[id], until > Date() {
                         log.add("unsettled \(folder.lastPathComponent)")
                         throw Compressor.Failure.notSettled(secondsLeft: until.timeIntervalSinceNow)
@@ -345,7 +353,7 @@ final class QueueHarness: Sendable {
     @Test func unsettledAudioWaitsWithoutBlockingTheNextSession() async throws {
         let h = QueueHarness()
         let a = try await h.session("A"), b = try await h.session("B")
-        h.unsettledUntil.value = [a.id: Date().addingTimeInterval(0.3)]
+        h.unsettledOnce.value = [a.id]   // not a deadline: a busy CI runner reaches A late
         let queue = h.makeQueue()
         await queue.enqueue(a.id)
         await queue.enqueue(b.id)
