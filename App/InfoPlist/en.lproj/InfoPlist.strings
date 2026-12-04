@@ -1,0 +1,5 @@
+/* Localized Info.plist values; Packaging/build-app.sh copies them into the app. */
+"NSMicrophoneUsageDescription" = "CallTap records your side of a call from the microphone. Recordings stay on this Mac.";
+"NSAudioCaptureUsageDescription" = "CallTap records the other side of a call from the call app's sound. Recordings stay on this Mac.";
+"NSSpeechRecognitionUsageDescription" = "CallTap transcribes recordings with Apple's on-device speech recognition. Audio never leaves this Mac.";
+"NSAppleEventsUsageDescription" = "CallTap reads the addresses of open tabs to tell a meeting from a video. It changes nothing in the browser.";

@@ -12,7 +12,11 @@ struct SettingsContainer: View {
     @ObservedObject var updater: UpdaterModel
     @State private var locales: [String] = TranscriptionLocales.fallback
     @State private var hookTest: HookTestState = .idle
-    private let catalogApps = AppServices.bundledCatalog().apps
+    @State private var exporting = false
+    @State private var legacyImport: LegacyImportState?
+    @State private var importTask: Task<Void, Never>?
+    @State private var failure: String?
+    private let catalogApps = AppCatalog.bundledOrEmpty.apps
 
     var body: some View {
         TabView(selection: $model.settingsTab) {
@@ -27,6 +31,18 @@ struct SettingsContainer: View {
         .onAppear { permissions.beginLiveUpdates() }
         .onDisappear { permissions.endLiveUpdates() }
         .task { locales = await TranscriptionLocales.available() }
+        .sheet(isPresented: Binding(get: { legacyImport != nil }, set: { if !$0 { closeLegacyImport() } })) {
+            if let legacyImport {
+                LegacyImportSheet(state: legacyImport, actions: legacyImportActions)
+                    .interactiveDismissDisabled(legacyImport.phase == .importing)
+            }
+        }
+        .alert(L("Something Went Wrong"), isPresented: Binding(get: { failure != nil },
+                                                               set: { if !$0 { failure = nil } })) {
+            Button(L("OK")) { failure = nil }
+        } message: {
+            Text(failure ?? "")
+        }
     }
 
     private func perform(_ action: PermissionAction, _ kind: PermissionKind) {
@@ -41,7 +57,10 @@ struct SettingsContainer: View {
                         setLaunchAtLogin: { permissions.setLaunchAtLogin($0) },
                         openLoginItems: { SystemSettingsPane.loginItems.open() },
                         chooseFolder: chooseLibraryFolder,
-                        revealFolder: revealLibraryFolder)
+                        revealFolder: revealLibraryFolder,
+                        libraryChangePending: model.libraryChangePending,
+                        canRestart: model.canRelaunch,
+                        restart: model.relaunch)
         case .permissions:
             PermissionsPane(items: permissions.items, actionError: permissions.actionError, perform: perform)
         case .apps:
@@ -78,13 +97,103 @@ struct SettingsContainer: View {
                         checkNow: updater.checkForUpdates)
         case .advanced:
             AdvancedPane(tuning: $settings.value.tuning,
-                         exportDiagnostics: { Diagnostics.export(model: model) },
+                         exporting: exporting,
+                         exportDiagnostics: exportDiagnostics,
+                         saveTrace: saveTrace,
+                         importLegacy: chooseLegacyFolder,
                          checkPermissions: {
                              model.settingsTab = .permissions
                              Task { await permissions.runSystemAudioTest() }
                          },
                          showOnboarding: model.resetOnboarding)
         }
+    }
+
+    // MARK: Troubleshooting
+
+    private func exportDiagnostics() {
+        exporting = true
+        Task {
+            defer { exporting = false }
+            do {
+                if let url = try await Troubleshooting.exportDiagnostics(model: model) {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            } catch {
+                failure = L("The diagnostics archive could not be written: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func saveTrace() {
+        do {
+            if let url = try Troubleshooting.saveDetectionTrace(model: model) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+        } catch {
+            failure = L("The detection trace could not be saved: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Import from the prototype
+
+    private func chooseLegacyFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = L("Choose")
+        panel.message = L("Choose the folder the prototype saved its recordings in. Nothing is changed until you click Import.")
+        panel.directoryURL = model.activeLibraryURL
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        do {
+            let preview = try LegacyImportPreview.scan(folder)
+            let other = folder.standardizedFileURL.path != model.activeLibraryURL.standardizedFileURL.path
+            legacyImport = LegacyImportState(folder: folder, phase: .preview(preview), isOtherFolder: other,
+                                             canRestart: model.canRelaunch)
+        } catch {
+            failure = L("The folder could not be read: \(error.localizedDescription)")
+        }
+    }
+
+    private var legacyImportActions: LegacyImportActions {
+        LegacyImportActions(
+            setUseAsLibrary: { legacyImport?.useAsLibrary = $0 },
+            cancel: closeLegacyImport,
+            start: startLegacyImport,
+            done: closeLegacyImport,
+            restart: {
+                closeLegacyImport()
+                model.relaunch()
+            })
+    }
+
+    private func startLegacyImport() {
+        guard let state = legacyImport else { return }
+        legacyImport?.phase = .importing
+        importTask = Task {
+            let phase: LegacyImportPhase
+            do {
+                let report = try await BackendBridge.importLegacy(model.controller, from: state.folder)
+                phase = .finished(LegacyImportResult(report))
+            } catch is CancellationError {
+                return
+            } catch {
+                phase = .failed(error.localizedDescription)
+            }
+            guard legacyImport?.folder == state.folder else { return }
+            if case .finished = phase, state.isOtherFolder, state.useAsLibrary {
+                settings.value.libraryPath = state.folder.path
+            }
+            legacyImport?.phase = phase
+            legacyImport?.canRestart = model.canRelaunch
+            if !state.isOtherFolder { await model.library.reload() }
+        }
+    }
+
+    private func closeLegacyImport() {
+        importTask?.cancel()
+        importTask = nil
+        legacyImport = nil
     }
 
     // MARK: Pickers
@@ -133,8 +242,7 @@ struct SettingsContainer: View {
         guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
               let id = bundle.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        guard !settings.value.userApps.contains(where: { $0.bundleIDs.contains(id) }),
-              let entry = AppCatalog.Entry.userApp(bundleID: id, name: name) else { return }
-        settings.value.userApps.append(entry)
+        guard !settings.value.userApps.contains(where: { $0.bundleIDs.contains(id) }) else { return }
+        settings.value.userApps.append(.userApp(bundleID: id, name: name))
     }
 }

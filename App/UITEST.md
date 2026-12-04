@@ -10,7 +10,9 @@ Accessibility Inspector or computer-use tools).
 Packaging/build-app.sh --debug
 open build/CallTap.app                        # normal launch
 open build/CallTap.app --args --demo-prompt ask   # also: passive, detected
+open build/CallTap.app --args --show settings.advanced
 build/CallTap.app/Contents/MacOS/CallTap --snapshot /tmp/calltap-snap
+log stream --predicate 'subsystem == "io.github.tinkpa.calltap"'   # /usr/bin/log in zsh
 ```
 
 - `--snapshot <dir>` renders every screen and permission state (light/dark,
@@ -19,11 +21,23 @@ build/CallTap.app/Contents/MacOS/CallTap --snapshot /tmp/calltap-snap
 - `--demo-prompt <variant>` shows the prompt panel with a sample Zoom call;
   its buttons only close it. Use it to check the panel's real look (Liquid Glass
   on macOS 26+, material before).
+- `--show <screen>` opens one window at launch: `library`,
+  `library.<session UUID>` (that session selected), `onboarding`, `settings`,
+  `settings.<tab>` (`general`, `permissions`, `apps`, `browsers`,
+  `transcription`, `summary`, `hook`, `updates`, `advanced`). Unknown names
+  are logged and ignored.
+- A test library: write the settings blob before launch, e.g.
+  `defaults write io.github.tinkpa.calltap io.github.tinkpa.calltap.settings -data <hex of {"libraryPath":"/tmp/lib","onboardingCompleted":true}>`;
+  missing keys keep their defaults. Remove it afterwards with
+  `defaults delete io.github.tinkpa.calltap io.github.tinkpa.calltap.settings`.
+- The log shows `app started, library <folder>`, every state change
+  (`state listening`, `state recording Zoom`, …), every permission change
+  (`permissions: microphone=allowed …`) and speech model downloads.
 - Chinese UI: `open build/CallTap.app --args -AppleLanguages "(zh-Hans)"`.
 - Fresh first run: `defaults delete io.github.tinkpa.calltap` (removes only
   CallTap's own preferences).
-- While Recording/Detection modules are stubs, the controller stays idle:
-  status shows "Detection paused"/"Listening", Record… lists nothing.
+- The app runs the real pipeline (`SessionController.live()`): detection
+  starts at launch, so the menu shows "Listening for calls" within a second.
 
 ## 1. Menu bar extra
 
@@ -42,7 +56,8 @@ Click it; a window-style menu (300 pt) opens.
 | Last error | `menu.lastError` | Text of `SessionController.lastError`. |
 | Record… | `menu.record` | Expands inline (chevron rotates) to `menu.record.<catalogID>` rows, or `menu.record.empty` "No call app is using audio right now." Disabled while finishing. |
 | Stop Recording | `menu.stop` | Replaces Record… while recording; stops. |
-| Recent rows | `menu.recent.<uuid>` | Last 5 sessions: icon, title, "Dec 2, 8:16 AM · 44m", warning triangle (tooltip lists warnings), processing icon (spinner while working). Click → Library opens with it selected. |
+| Timer | `menu.timer` | While recording: elapsed time, ticking each second. |
+| Recent rows | `menu.recent.<uuid>` | Last 5 sessions: icon, title, "Dec 2 at 8:16 AM · 44m", orange warning triangle (tooltip lists warnings), processing icon (spinner while working, red `exclamationmark.circle.fill` when processing failed). Click → Library opens with it selected. |
 | Open Library | `menu.openLibrary` | Opens/fronts the Library window. |
 | Settings… | `menu.settings` | Opens Settings. |
 | Check for Updates… | `menu.checkForUpdates` | Starts Sparkle and checks (network). |
@@ -63,17 +78,18 @@ Top-right of the active screen, floats over full-screen apps, never takes focus
 
 | Control | Identifier | Expected |
 |---|---|---|
-| Sidebar list | `library.list`, rows `library.row.<uuid>` | Newest first: app icon (FaceTime icon for avconferenced, phone glyph if not installed), title (rename > summary title > "<App> call"), date · duration, warning icon, processing icon. |
+| Sidebar list | `library.list`, rows `library.row.<uuid>` | Newest first: app icon (FaceTime icon for avconferenced, phone glyph if not installed), title (rename > summary title > "<App> call"), date · duration, orange warning triangle, processing icon (red exclamation circle = failed). |
 | Empty state | `library.empty` | "No Recordings" when the folder has no sessions. Unreadable folder → "Can't Read the Library". |
-| Search | sidebar search field | Filters by title and app name; no match → system "No Results". |
+| Search | sidebar search field (AXSearchField "Search") | Filters by title and app name; no match → system "No Results". |
 | Row context menu | `session.reveal`, `session.rename`, `session.retranscribe`, `session.summarize`, `session.runHook` (disabled without a hook), `session.trash` | Same as toolbar actions below. |
 | Toolbar | `toolbar.reveal`, `toolbar.more` (menu with all actions), `toolbar.trash` | Reveal selects the folder in Finder. Transcribe/Summarize/Run Hook Again call `queue.retry(id, from:)`. |
 | Trash confirm | `library.trash.confirm` | Dialog explains the folder goes to the Trash; confirm → row disappears, folder is in ~/.Trash. Cancel keeps it. |
 | Rename sheet | `rename.field`, `rename.save`, `rename.cancel` | Saves `userTitle`; empty restores the automatic title. Return saves, Esc cancels. |
-| Detail | `library.detail`, `detail.title` | Header with app, long date, duration, processing badge, warnings. |
+| Detail | `library.detail`, `detail.title` | Header with app, long date, duration, processing badge, warnings (orange triangles). No selection → "No Recording Selected". |
 | Player | `player.playPause` (Space), `player.scrubber`, `player.mute.remote/mic`, `player.solo.remote/mic` | Both tracks play in sync; scrubbing seeks both; solo wins over mute; speaker icon shows audibility. No files → controls disabled, "No audio files in this session folder." |
 | Summary | `detail.summary` | Title, key points, action items with checkboxes. |
-| Transcript | `detail.transcript`, lines `transcript.line.<n>` | "Them" in accent colour, "Me" secondary. Click a line → seeks there and plays; the current line is highlighted while playing. Failed/unavailable states show their message. |
+| Transcript | `detail.transcript`, lines `transcript.line.<n>` | "Them" in accent colour, "Me" secondary. Click a line → seeks there and plays; the current line is highlighted while playing. Unavailable shows its reason; not yet transcribed says "No transcript yet." or the queue step. |
+| Failed transcript | `detail.transcriptFailed`, `detail.retranscribe` | Red "Transcription failed: <reason>" and a Transcribe Again button (same as `session.retranscribe`). |
 
 ## 4. Settings (⌘, or `menu.settings`)
 
@@ -83,7 +99,11 @@ Transcription, Summary, Hook, Updates, Advanced. Window 640×600, grouped forms.
 **General** — `general.startMode` (Record and ask / Record automatically / Only
 show a prompt; explanation updates), `general.minKeep` stepper 5–300 s,
 `general.libraryPath`, `general.revealLibrary`, `general.chooseLibrary`
-(folder panel; on change the pipeline is rebuilt when no call is recording),
+(folder panel). The library folder in use is fixed at launch: after choosing
+another one, `general.restartNotice` ("CallTap switches to this folder when it
+restarts.", or "…after this call…" while recording) and `general.restart`
+Restart Now appear (disabled while recording). Restart quits and reopens
+CallTap; the log then says `app started, library <new folder>`.
 `general.launchAtLogin` switch reflecting the *real* SMAppService status,
 `general.launchAtLogin.status`, `general.openLoginItems` when approval is needed.
 Outside /Applications the switch is disabled with "Move CallTap to the
@@ -96,7 +116,8 @@ reason, optional detail, badge `permission.<id>.status`, buttons
 Ids: `microphone`, `systemAudio`, `notifications`, `launchAtLogin`,
 `speechModel`, `speechRecognition`, `appleIntelligence`,
 `automation.<bundleID>` (installed browsers), `accessibility`.
-Check: badge words are exactly Allowed ✓ (green) / Not allowed ✕ (red) / Not
+Badges show what the system reports on this Mac right now (compare with the
+`permissions:` log lines). Check: badge words are exactly Allowed ✓ (green) / Not allowed ✕ (red) / Not
 asked yet / Needs check (orange) / Unknown — Run Test; Open System Settings
 opens the exact pane; toggling a permission in System Settings shows up within
 2 s and on returning to the app. System Audio without a test says
@@ -114,8 +135,11 @@ the toggle is on and CallTap is not trusted).
 
 **Transcription** — `transcription.enabled`, `transcription.language` (macOS 26
 supported locales, else a short list), model row `permission.speechModel`
-(Installed / Not downloaded + Download / Downloading spinner / Not available
-with reason). Nothing downloads until Download is clicked.
+(Installed / Not downloaded + Download / Downloading… with a determinate bar
+`permission.speechModel.progress` showing whole percent, "Preparing…" until
+the size is known / Not available with reason; a failed download says
+"Download failed: …" and offers Download again). Nothing downloads until
+Download is clicked; the download continues if the window is closed.
 
 **Summary** — `summary.enabled`; Apple Intelligence row with the real reason.
 
@@ -131,15 +155,38 @@ is used.
 **Advanced** — `advanced.startConfirm`, `advanced.browserStartConfirm`,
 `advanced.idleLimit`, `advanced.soundDB`, `advanced.noRemoteSeconds`,
 `advanced.remoteGoneSeconds`, `advanced.restoreDefaults` (disabled at
-defaults), `advanced.checkPermissions` (switches to Permissions and runs the
-System Audio test), `advanced.exportDiagnostics` (save panel → JSON with
-settings, paths abbreviated with ~, permission states, manifests; no audio or
-text), `advanced.resetOnboarding` (opens the welcome window again).
+defaults).
+Import: `advanced.importLegacy` "Import Recordings from the Prototype…" →
+folder panel → sheet (below).
+Troubleshooting: `advanced.checkPermissions` (switches to Permissions and runs
+the System Audio test); `advanced.exportDiagnostics` (save panel,
+`calltap-diagnostics-<time>.zip`; spinner `advanced.exportDiagnostics.progress`
+and the button disabled while writing; then Finder shows the zip. It holds
+`sessions/<folder>/session.json` + `files.txt`, `process-log.txt`,
+`system.txt`, `extra/settings.json` (paths with ~), `extra/permissions.json`,
+`extra/queue.json` if present; never audio, transcripts or summaries);
+`advanced.saveTrace` (save panel, `calltap-trace-<time>.jsonl`, one line per
+detection snapshot; Finder shows it; `calltap detect --replay` reads it);
+`advanced.resetOnboarding` (opens the welcome window again). Errors show an
+alert "Something Went Wrong" with the reason.
+
+**Import sheet** (460 pt wide). Choosing a folder only counts; nothing is
+written until Import.
+
+| State | Identifiers | Expected |
+|---|---|---|
+| Preview | `legacyImport.headline` ("128 recordings to import" / "1 recording to import"), `legacyImport.folder`, `legacyImport.details` ("3 already imported."), `legacyImport.useAsLibrary` (only when the folder is not the library in use; on by default), `legacyImport.cancel`, `legacyImport.import` | Counts folders named `<app>-yyyy-MM-ddTHH-mm-ssZ` holding remote/mic audio and no `session.json`. Esc cancels. |
+| Nothing to import | same | Headline "No new prototype recordings in this folder", explanation of the expected layout, Import disabled. |
+| Importing | `legacyImport.progress`, `legacyImport.stop` | Bar; Stop cancels (already written manifests stay; importing again skips them). |
+| Finished | `legacyImport.headline` ("Imported 12 recordings"), details (before / skipped counts), `legacyImport.done` | Each folder now has `session.json`; audio untouched. If the folder is the library, the sessions appear in the Library. |
+| Finished, folder switched | `legacyImport.later`, `legacyImport.restart` | When "Use this folder for recordings" was on: Settings › General shows the new folder; Restart Now reopens CallTap on it. |
+| Failed | `legacyImport.done` | Red icon and the reason. |
 
 ## 5. Onboarding (first launch, or Advanced › Show Welcome Again)
 
 Window 600×560, hidden title bar. Footer: page dots, `onboarding.back`,
-`onboarding.continue` (Return), `onboarding.done` on the last page.
+`onboarding.continue` (Return), `onboarding.finish` Done on the last page.
+Each page's container is `onboarding.<page>`.
 
 | Page | Identifier | Check |
 |---|---|---|
@@ -149,8 +196,8 @@ Window 600×560, hidden title bar. Footer: page dots, `onboarding.back`,
 | System Audio | `onboarding.systemAudio` | `onboarding.systemAudio.runTest` → "Testing…", macOS may prompt; result `onboarding.systemAudio.result`: green "Test passed", red "Test failed: only silence" with `onboarding.systemAudio.openSettings`, or orange "could not run" + message. |
 | Notifications | `onboarding.notifications` | Allow… → system prompt. |
 | Library | `onboarding.library` | `onboarding.chooseFolder`, `onboarding.libraryPath`. |
-| Transcription | `onboarding.transcription` | `onboarding.language`; model card with Download (`onboarding.speechModel.download`) and spinner. |
-| Done | `onboarding.done` | Required permissions with badges, orange note if any is missing, `onboarding.automaticUpdates` toggle (opt-in for Sparkle). Done closes and never shows again on launch. |
+| Transcription | `onboarding.transcription` | `onboarding.language`; model card `onboarding.speechModel.status` with Download (`onboarding.speechModel.download`), then the determinate bar `onboarding.speechModel.progress`. |
+| Done | `onboarding.done` | Required permissions `onboarding.summary.<id>` with badges, orange note if any is missing, `onboarding.automaticUpdates` toggle (opt-in for Sparkle). `onboarding.finish` closes it; it never shows again on launch. |
 
 ## 6. Other behaviour
 

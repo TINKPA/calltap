@@ -21,6 +21,11 @@ struct PermissionRow: View {
                         .foregroundStyle(item.status == .allowed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if item.status == .downloading {
+                    DownloadProgressBar(fraction: item.progress)
+                        .padding(.top, 3)
+                        .accessibilityIdentifier("permission.\(item.id).progress")
+                }
                 if !item.actions.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(item.actions, id: \.self) { action in
@@ -33,10 +38,6 @@ struct PermissionRow: View {
                 }
             }
             Spacer(minLength: 8)
-            if item.status == .downloading {
-                ProgressView().controlSize(.small)
-                    .accessibilityLabel(L("Downloading…"))
-            }
             StatusBadge(status: item.status, label: item.statusLabel)
                 .accessibilityIdentifier("permission.\(item.id).status")
         }
@@ -128,7 +129,6 @@ struct PermissionsPane: View {
             }
         }
         .formStyle(.grouped)
-        .accessibilityIdentifier("settings.permissions")
     }
 
     @ViewBuilder

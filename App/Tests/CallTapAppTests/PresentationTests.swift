@@ -116,8 +116,8 @@ import Testing
         #expect(LibrarySearch.filter([item], query: " ").count == 1)
     }
 
-    @Test func userAppEntry() throws {
-        let entry = try #require(AppCatalog.Entry.userApp(bundleID: "com.example.phone", name: "Phone"))
+    @Test func userAppEntry() {
+        let entry = AppCatalog.Entry.userApp(bundleID: "com.example.phone", name: "Phone")
         #expect(entry.id == "user.com.example.phone")
         #expect(entry.bundleIDs == ["com.example.phone"])
         #expect(!entry.micAloneStarts)

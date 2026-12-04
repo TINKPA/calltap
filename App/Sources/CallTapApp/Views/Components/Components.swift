@@ -192,3 +192,34 @@ struct MenuSectionHeader: View {
             .accessibilityAddTraits(.isHeader)
     }
 }
+
+/// A determinate download bar with its percentage, or an indeterminate one
+/// until the size is known ("Preparing…").
+struct DownloadProgressBar: View {
+    /// 0…1, or nil while the system has not reported a size yet.
+    let fraction: Double?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let fraction {
+                ProgressView(value: fraction)
+            } else {
+                ProgressView().progressViewStyle(.linear)
+            }
+            Text(Self.label(fraction))
+                .font(.callout)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 40, alignment: .trailing)
+                .fixedSize()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("Download progress"))
+        .accessibilityValue(Self.label(fraction))
+    }
+
+    static func label(_ fraction: Double?) -> String {
+        guard let fraction else { return L("Preparing…") }
+        return min(1, max(0, fraction)).formatted(.percent.precision(.fractionLength(0)))
+    }
+}

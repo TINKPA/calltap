@@ -57,7 +57,8 @@ struct LibraryContainer: View {
     private var detailPane: some View {
         if let id = library.selection, let item = library.items.first(where: { $0.id == id }), let detail,
            detail.manifest.id == id {
-            SessionDetailView(item: item, detail: detail, player: playerState, playerActions: playerActions)
+            SessionDetailView(item: item, detail: detail, player: playerState, playerActions: playerActions,
+                              retranscribe: actions(for: id).retranscribe)
         } else {
             ContentUnavailableView(L("No Recording Selected"), systemImage: "waveform",
                                    description: Text(L("Choose a recording in the sidebar.")))

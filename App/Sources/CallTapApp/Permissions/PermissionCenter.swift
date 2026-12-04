@@ -81,7 +81,13 @@ final class PermissionCenter: ObservableObject {
     private func remap() {
         guard let lastReadings else { return }
         let mapped = PermissionMapper.items(lastReadings, context)
-        if mapped != items { items = mapped }
+        guard mapped != items else { return }
+        let changed = mapped.filter { new in items.first { $0.id == new.id }?.status != new.status }
+        if !changed.isEmpty {
+            let summary = changed.map { "\($0.id)=\(String(describing: $0.status))" }.joined(separator: " ")
+            Log.session.info("permissions: \(summary, privacy: .public)")
+        }
+        items = mapped
     }
 
     func beginLiveUpdates() {
@@ -148,16 +154,31 @@ final class PermissionCenter: ObservableObject {
     }
 
     /// Downloads only when the user asked (button in Settings or onboarding).
+    /// Progress is shown in whole percent, so finer reports are dropped.
     func downloadSpeechModel() async {
-        guard modelDownload != .downloading else { return }
-        modelDownload = .downloading
+        guard !modelDownload.isDownloading else { return }
+        modelDownload = .downloading(fraction: nil)
         remap()
+        let locale = Locale(identifier: settings.value.transcriptionLocale)
+        Log.transcription.info("speech model download started for \(locale.identifier, privacy: .public)")
         do {
-            try await probes.downloadSpeechModel(locale: Locale(identifier: settings.value.transcriptionLocale))
+            try await probes.downloadSpeechModel(locale: locale) { [weak self] fraction in
+                Task { @MainActor in self?.downloadProgressed(fraction) }
+            }
             modelDownload = .idle
+            Log.transcription.info("speech model download finished")
         } catch {
             modelDownload = .failed(error.localizedDescription)
+            Log.transcription.error("speech model download failed: \(error.localizedDescription, privacy: .public)")
         }
         await refresh()
+    }
+
+    private func downloadProgressed(_ fraction: Double) {
+        guard case .downloading(let old) = modelDownload else { return }
+        let clamped = min(1, max(0, fraction))
+        if let old, (clamped * 100).rounded(.down) == (old * 100).rounded(.down) { return }
+        modelDownload = .downloading(fraction: clamped)
+        remap()
     }
 }

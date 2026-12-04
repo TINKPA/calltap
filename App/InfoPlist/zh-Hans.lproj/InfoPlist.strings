@@ -1,0 +1,5 @@
+/* Localized Info.plist values; Packaging/build-app.sh copies them into the app. */
+"NSMicrophoneUsageDescription" = "CallTap 通过麦克风录下你这一方的通话。录音只保存在这台 Mac 上。";
+"NSAudioCaptureUsageDescription" = "CallTap 从通话应用的声音中录下对方的通话。录音只保存在这台 Mac 上。";
+"NSSpeechRecognitionUsageDescription" = "CallTap 使用 Apple 的设备端语音识别转写录音。音频不会离开这台 Mac。";
+"NSAppleEventsUsageDescription" = "CallTap 读取已打开标签页的地址，以区分会议和视频。它不会改动浏览器里的任何内容。";

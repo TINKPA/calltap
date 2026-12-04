@@ -166,6 +166,9 @@ enum SnapshotRunner {
         settings("general", GeneralPane(settings: .constant(s), launchAtLogin: item(good, .launchAtLogin),
                                         setLaunchAtLogin: { _ in }, openLoginItems: {}, chooseFolder: {},
                                         revealFolder: {}))
+        settings("general-restart", GeneralPane(settings: .constant(s), launchAtLogin: item(good, .launchAtLogin),
+                                                setLaunchAtLogin: { _ in }, openLoginItems: {}, chooseFolder: {},
+                                                revealFolder: {}, libraryChangePending: true))
         settings("general-approval", GeneralPane(settings: .constant(s),
                                                  launchAtLogin: item(SampleData.permissions(.denied), .launchAtLogin),
                                                  setLaunchAtLogin: { _ in }, openLoginItems: {}, chooseFolder: {},
@@ -174,7 +177,7 @@ enum SnapshotRunner {
             settings("permissions-\(preset.rawValue)",
                      PermissionsPane(items: SampleData.permissions(preset), perform: { _, _ in }), height: 1500)
         }
-        let catalog = AppServices.bundledCatalog().apps
+        let catalog = AppCatalog.bundledOrEmpty.apps
         settings("apps", AppsPane(settings: .constant(s), catalogApps: catalog, addApp: {}), height: 1400)
         for preset in [SampleData.PermissionPreset.allowed, .denied] {
             let items = SampleData.permissions(preset)
@@ -207,8 +210,25 @@ enum SnapshotRunner {
                                          reveal: {}, runTest: {}))
         settings("updates", UpdatesPane(version: "0.1.0 (1)", automaticChecks: true, lastCheck: now, error: nil,
                                         setAutomaticChecks: { _ in }, checkNow: {}))
-        settings("advanced", AdvancedPane(tuning: .constant(.default), exportDiagnostics: {}, checkPermissions: {},
-                                          showOnboarding: {}))
+        settings("advanced", AdvancedPane(tuning: .constant(.default)))
+        settings("advanced-exporting", AdvancedPane(tuning: .constant(.default), exporting: true))
+
+        // Import from the prototype
+        func legacy(_ name: String, _ phase: LegacyImportPhase, other: Bool = true) {
+            let state = LegacyImportState(folder: URL(fileURLWithPath: NSHomeDirectory() + "/CallTap/recordings"),
+                                          phase: phase, isOtherFolder: other)
+            list.append(Screen(name: "import-\(name)", size: nil, view: AnyView(
+                LegacyImportSheet(state: state, actions: LegacyImportActions())
+                    .background(Color(nsColor: .windowBackgroundColor)))))
+        }
+        legacy("preview", .preview(LegacyImportPreview(importable: 128, alreadyImported: 3)))
+        legacy("preview-library", .preview(LegacyImportPreview(importable: 1, alreadyImported: 0)), other: false)
+        legacy("empty", .preview(LegacyImportPreview(importable: 0, alreadyImported: 0)))
+        legacy("importing", .importing)
+        legacy("finished-restart", .finished(LegacyImportResult(imported: 128, alreadyImported: 3, skipped: 0)))
+        legacy("finished-skipped", .finished(LegacyImportResult(imported: 12, alreadyImported: 0, skipped: 2)),
+               other: false)
+        legacy("failed", .failed("The folder “recordings” could not be opened because you don’t have permission to view it."))
 
         // Onboarding
         func onboarding(_ name: String, _ state: OnboardingState) {

@@ -208,7 +208,7 @@ struct OnboardingView: View {
             if state.step == .done {
                 Button(L("Done"), action: actions.finish)
                     .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("onboarding.done")
+                    .accessibilityIdentifier("onboarding.finish")
             } else {
                 Button(L("Continue"), action: actions.next)
                     .keyboardShortcut(.defaultAction)
@@ -261,7 +261,6 @@ struct PermissionCard: View {
                 PermissionIcon(item: item, size: 24)
                 Text(item.title).font(.headline)
                 Spacer()
-                if item.status == .downloading { ProgressView().controlSize(.small) }
                 StatusBadge(status: item.status, label: item.statusLabel)
                     .accessibilityIdentifier("onboarding.\(item.id).status")
             }
@@ -270,6 +269,10 @@ struct PermissionCard: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if item.status == .downloading {
+                DownloadProgressBar(fraction: item.progress)
+                    .accessibilityIdentifier("onboarding.\(item.id).progress")
             }
             if !item.actions.isEmpty {
                 HStack {

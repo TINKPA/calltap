@@ -77,7 +77,11 @@ mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources" "$conten
 
 cp "$bin/CallTapApp" "$contents/MacOS/CallTap"
 cp App/Info.plist "$contents/Info.plist"
-for b in "$bin"/*.bundle(N); do cp -R "$b" "$contents/Resources/"; done
+# Resource bundles of the shipped targets; test targets' bundles stay out.
+for b in "$bin"/*.bundle(N); do
+  [[ "${b:t:r}" == *Tests ]] && continue
+  cp -R "$b" "$contents/Resources/"
+done
 [[ -d "$bin/Sparkle.framework" ]] && ditto "$bin/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
 cp "$bin/calltap" "$contents/Helpers/calltap"
 # The helper finds the package's resource bundles next to itself.
@@ -90,14 +94,24 @@ plutil -replace CFBundleVersion -string "$build_number" "$info"
 plutil -replace CFBundleIdentifier -string "$bundle_id" "$info"
 plutil -replace CFBundleName -string "$name" "$info"
 plutil -replace CFBundleDisplayName -string "$name" "$info"
+# App/Info.plist names the icon (CFBundleIconFile = AppIcon).
 if [[ -f App/AppIcon.icns ]]; then
   cp App/AppIcon.icns "$contents/Resources/AppIcon.icns"
-  plutil -replace CFBundleIconFile -string AppIcon "$info"
+else
+  echo "warning: App/AppIcon.icns missing; the app has no icon" >&2
+  plutil -remove CFBundleIconFile "$info" 2>/dev/null || true
 fi
+# Localized permission prompts (usage descriptions).
+for lproj in App/InfoPlist/*.lproj(N); do
+  mkdir -p "$contents/Resources/${lproj:t}"
+  cp "$lproj/InfoPlist.strings" "$contents/Resources/${lproj:t}/InfoPlist.strings"
+done
 # Licence notices travel with the binaries (docs/THIRD_PARTY.md).
 cp LICENSE "$contents/Resources/LICENSE.txt"
 sparkle_license=.build/artifacts/sparkle/Sparkle/LICENSE
 [[ -f "$sparkle_license" ]] && cp "$sparkle_license" "$contents/Resources/Sparkle-LICENSE.txt"
+# Only a real key is written: Sparkle refuses updates without one, which is
+# the right failure for a local build. App/Info.plist never carries it.
 if [[ -n "${SPARKLE_PUBLIC_ED_KEY:-}" ]]; then
   plutil -replace SUPublicEDKey -string "$SPARKLE_PUBLIC_ED_KEY" "$info"
 fi
