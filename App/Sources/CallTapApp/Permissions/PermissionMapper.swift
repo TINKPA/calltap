@@ -245,8 +245,10 @@ enum PermissionMapper {
                                   symbol: "captions.bubble.fill",
                                   requirement: c.transcriptionEnabled ? .recommended : .optional,
                                   status: .unknown, actions: [])
-        if c.modelDownload == .downloading {
+        if case .downloading(let fraction) = c.modelDownload {
             item.status = .downloading
+            item.progress = fraction
+            item.detail = L("Downloading from Apple. You can close this window; the download continues.")
             return item
         }
         switch m {

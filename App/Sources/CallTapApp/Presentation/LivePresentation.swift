@@ -62,6 +62,26 @@ enum LiveStatus: Equatable, Sendable {
         }
     }
 
+    /// No recording is open, so the app can quit or restart without losing audio.
+    var isQuiet: Bool {
+        switch self {
+        case .paused, .listening, .detected: true
+        case .pending, .recording, .finishing: false
+        }
+    }
+
+    /// Unlocalized name for the log.
+    var logName: String {
+        switch self {
+        case .paused: "paused"
+        case .listening: "listening"
+        case .detected(let t): "detected \(t.appName)"
+        case .pending(let t, _): "pending \(t.appName)"
+        case .recording(let t, _): "recording \(t.appName)"
+        case .finishing: "finishing"
+        }
+    }
+
     var target: CallTarget? {
         switch self {
         case .detected(let t), .pending(let t, _), .recording(let t, _): t

@@ -49,12 +49,13 @@ enum WindowID {
 /// Views get what they need from here through thin containers.
 @MainActor
 final class AppModel: ObservableObject {
-    let settings: SettingsStore
+    /// The recording pipeline (`SessionController.live()`): settings, the
+    /// library at `settings.libraryPath`, the catalog, the monitor and the queue.
+    let controller: SessionController
     let permissions: PermissionCenter
     let updater: UpdaterModel
     let library = LibraryModel()
     let notifier = Notifier()
-    @Published private(set) var services: AppServices
     @Published var settingsTab: SettingsTab = .general
 
     /// Captured from the menu bar label (the one view alive from launch), so
@@ -65,34 +66,41 @@ final class AppModel: ObservableObject {
 
     private var promptPanel: PromptPanelController?
     private var cancellables: Set<AnyCancellable> = []
-    private var controllerCancellables: Set<AnyCancellable> = []
     private var started = false
-    private var shouldListen = true
 
-    init() {
-        let settings = SettingsStore()
-        self.settings = settings
-        permissions = PermissionCenter(probes: LivePermissionProbes(), settings: settings)
-        updater = UpdaterModel(automaticChecks: settings.value.automaticUpdateChecks)
-        services = AppServices(settings: settings)
+    init(controller: SessionController = .live()) {
+        self.controller = controller
+        // `live()` opened the store at this path a moment ago.
+        activeLibraryURL = controller.settings.value.libraryURL
+        permissions = PermissionCenter(probes: LivePermissionProbes(), settings: controller.settings)
+        updater = UpdaterModel(automaticChecks: controller.settings.value.automaticUpdateChecks)
     }
 
-    var controller: SessionController { services.controller }
+    /// The one settings store; the controller and every view share it.
+    var settings: SettingsStore { controller.settings }
+
+    /// The library folder the running pipeline uses. The store fixes its root
+    /// at launch, so a folder chosen in Settings applies after a restart.
+    let activeLibraryURL: URL
+
+    /// Settings name a different library folder than the one in use.
+    var libraryChangePending: Bool {
+        settings.value.libraryURL.standardizedFileURL.path != activeLibraryURL.standardizedFileURL.path
+    }
 
     /// Called once, when the menu bar label first appears.
     func start() {
         guard !started else { return }
         started = true
-        library.bind(store: services.store, queue: services.queue)
+        Log.session.info("app started, library \(self.activeLibraryURL.lastPathComponent, privacy: .public)")
+        library.bind(store: controller.store, queue: controller.queue)
         library.onFinished = { [weak self] item in self?.notifier.sessionReady(item) }
         notifier.onOpen = { [weak self] in self?.showLibrary() }
         promptPanel = PromptPanelController(model: self)
         observeController()
-        settings.$value
-            .map(AppServices.Key.init)
-            .removeDuplicates()
-            .dropFirst()
-            .sink { [weak self] _ in self?.rebuildServicesIfIdle() }
+        // Re-publish settings so containers observing AppModel see a new library path.
+        settings.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
         controller.startListening()
         Task { await permissions.refresh() }
@@ -105,22 +113,22 @@ final class AppModel: ObservableObject {
     }
 
     private func observeController() {
-        controllerCancellables = []
         controller.$state
             .removeDuplicates()
             .sink { [weak self] state in self?.controllerStateChanged(state) }
-            .store(in: &controllerCancellables)
+            .store(in: &cancellables)
         controller.$showSystemAudioAlert
             .filter { $0 }
             .sink { [weak self] _ in self?.presentSystemAudioAlert() }
-            .store(in: &controllerCancellables)
+            .store(in: &cancellables)
         // Re-publish so containers observing AppModel redraw on controller changes.
         controller.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &controllerCancellables)
+            .store(in: &cancellables)
     }
 
     private func controllerStateChanged(_ state: SessionController.State) {
+        Log.session.info("state \(LiveStatus(state).logName, privacy: .public)")
         switch state {
         case .pending(let s), .recording(let s): library.liveSessionID = s.id
         default:
@@ -130,24 +138,6 @@ final class AppModel: ObservableObject {
             }
         }
         promptPanel?.update(for: state, mode: settings.value.startMode)
-        if case .listening = state { rebuildServicesIfIdle() }
-        if case .idle = state { rebuildServicesIfIdle() }
-    }
-
-    /// Library folder or app list changed: build a new pipeline, but never
-    /// while a call is being recorded (it is retried when the call ends).
-    private func rebuildServicesIfIdle() {
-        guard AppServices.Key(settings.value) != services.key else { return }
-        switch controller.state {
-        case .idle, .listening: break
-        default: return
-        }
-        let wasListening = controller.state == .listening
-        controller.stopListening()
-        services = AppServices(settings: settings)
-        library.bind(store: services.store, queue: services.queue)
-        observeController()
-        if wasListening && shouldListen { controller.startListening() }
     }
 
     // MARK: Commands used by menus and panels
@@ -156,11 +146,30 @@ final class AppModel: ObservableObject {
 
     func toggleDetection() {
         if controller.state == .idle {
-            shouldListen = true
             controller.startListening()
         } else {
-            shouldListen = false
             controller.stopListening()
+        }
+    }
+
+    /// No recording is open, so a restart loses nothing.
+    var canRelaunch: Bool { LiveStatus(controller.state).isQuiet }
+
+    /// Quits and opens the app again, e.g. to switch to a new library folder.
+    /// The new instance starts only after this one has exited, so two
+    /// detectors never run at once.
+    func relaunch() {
+        guard canRelaunch else { return }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"",
+                          Bundle.main.bundleURL.path]
+        do {
+            try task.run()
+            NSApp.terminate(nil)
+        } catch {
+            Log.session.error("relaunch failed: \(String(describing: error), privacy: .public)")
         }
     }
 

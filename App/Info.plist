@@ -9,16 +9,17 @@
     <key>CFBundleName</key><string>CallTap</string>
     <key>CFBundleDisplayName</key><string>CallTap</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
     <key>LSMinimumSystemVersion</key><string>14.4</string>
     <key>LSUIElement</key><true/>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
-    <key>NSMicrophoneUsageDescription</key><string>CallTap records your side of a call from the microphone.</string>
-    <key>NSAudioCaptureUsageDescription</key><string>CallTap records the other side of a call from the call app's audio output.</string>
-    <key>NSSpeechRecognitionUsageDescription</key><string>CallTap transcribes recordings on this Mac. Audio never leaves your Mac.</string>
-    <key>NSAppleEventsUsageDescription</key><string>CallTap reads browser tab addresses to tell a meeting from a video.</string>
+    <key>NSMicrophoneUsageDescription</key><string>CallTap records your side of a call from the microphone. Recordings stay on this Mac.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>CallTap records the other side of a call from the call app's sound. Recordings stay on this Mac.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>CallTap transcribes recordings with Apple's on-device speech recognition. Audio never leaves this Mac.</string>
+    <key>NSAppleEventsUsageDescription</key><string>CallTap reads the addresses of open tabs to tell a meeting from a video. It changes nothing in the browser.</string>
     <key>SUFeedURL</key><string>https://tinkpa.github.io/calltap/appcast.xml</string>
     <key>SUEnableAutomaticChecks</key><false/>
     <key>NSHumanReadableCopyright</key><string>Open source under the MIT License.</string>

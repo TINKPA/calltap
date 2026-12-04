@@ -15,6 +15,11 @@ struct GeneralPane: View {
     let openLoginItems: () -> Void
     let chooseFolder: () -> Void
     let revealFolder: () -> Void
+    /// The folder above is not the one in use yet; it applies after a restart.
+    var libraryChangePending = false
+    /// No recording is open, so restarting loses nothing.
+    var canRestart = true
+    var restart: () -> Void = {}
 
     var body: some View {
         Form {
@@ -58,6 +63,21 @@ struct GeneralPane: View {
                         .accessibilityIdentifier("general.revealLibrary")
                     Button(L("Choose…"), action: chooseFolder)
                         .accessibilityIdentifier("general.chooseLibrary")
+                }
+                if libraryChangePending {
+                    HStack(alignment: .firstTextBaseline) {
+                        Label(canRestart ? L("CallTap switches to this folder when it restarts.")
+                                         : L("CallTap switches to this folder after this call, when it restarts."),
+                              systemImage: "arrow.clockwise.circle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("general.restartNotice")
+                        Spacer()
+                        Button(L("Restart Now"), action: restart)
+                            .disabled(!canRestart)
+                            .accessibilityIdentifier("general.restart")
+                    }
                 }
             }
 
@@ -476,9 +496,13 @@ struct UpdatesPane: View {
 /// Advanced: detection thresholds and troubleshooting.
 struct AdvancedPane: View {
     @Binding var tuning: DetectorTuning
-    let exportDiagnostics: () -> Void
-    let checkPermissions: () -> Void
-    let showOnboarding: () -> Void
+    /// The diagnostics archive is being written.
+    var exporting = false
+    var exportDiagnostics: () -> Void = {}
+    var saveTrace: () -> Void = {}
+    var importLegacy: () -> Void = {}
+    var checkPermissions: () -> Void = {}
+    var showOnboarding: () -> Void = {}
 
     var body: some View {
         Form {
@@ -508,19 +532,45 @@ struct AdvancedPane: View {
                 FormFooter(L("The defaults come from real calls. Change them only to fix a problem you can reproduce."))
             }
 
-            Section(L("Troubleshooting")) {
+            Section {
+                LabeledContent(L("Earlier recordings")) {
+                    Button(L("Import Recordings from the Prototype…"), action: importLegacy)
+                        .accessibilityIdentifier("advanced.importLegacy")
+                }
+            } header: {
+                Text(L("Import"))
+            } footer: {
+                FormFooter(L("Adds recordings made by the command-line prototype to the Library. Their audio is not moved or changed."))
+            }
+
+            Section {
                 LabeledContent(L("Permissions")) {
                     Button(L("Check Permissions"), action: checkPermissions)
                         .accessibilityIdentifier("advanced.checkPermissions")
                 }
                 LabeledContent(L("Diagnostics")) {
-                    Button(L("Export Diagnostics…"), action: exportDiagnostics)
-                        .accessibilityIdentifier("advanced.exportDiagnostics")
+                    HStack(spacing: 8) {
+                        if exporting {
+                            ProgressView().controlSize(.small)
+                                .accessibilityIdentifier("advanced.exportDiagnostics.progress")
+                        }
+                        Button(L("Export Diagnostics…"), action: exportDiagnostics)
+                            .disabled(exporting)
+                            .accessibilityIdentifier("advanced.exportDiagnostics")
+                    }
+                }
+                LabeledContent(L("Call detection")) {
+                    Button(L("Save Detection Trace…"), action: saveTrace)
+                        .accessibilityIdentifier("advanced.saveTrace")
                 }
                 LabeledContent(L("Welcome")) {
                     Button(L("Show Welcome Again"), action: showOnboarding)
                         .accessibilityIdentifier("advanced.resetOnboarding")
                 }
+            } header: {
+                Text(L("Troubleshooting"))
+            } footer: {
+                FormFooter(L("Attach the diagnostics archive or the detection trace to a bug report. Neither contains audio, transcripts or summaries."))
             }
         }
         .formStyle(.grouped)

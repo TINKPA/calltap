@@ -89,6 +89,8 @@ struct PermissionItem: Identifiable, Hashable, Sendable {
     var detail: String?
     var actions: [PermissionAction]
     var settingsPane: SystemSettingsPane?
+    /// Download progress 0…1 while `status == .downloading`; nil = not known yet.
+    var progress: Double?
 
     var id: String { kind.identifier }
 
@@ -112,8 +114,13 @@ struct SelfTestRecord: Codable, Hashable, Sendable {
 /// Speech-model download state for the chosen transcription language.
 enum ModelDownloadState: Equatable, Sendable {
     case idle
-    case downloading
+    /// `fraction` is nil until the system reports the download's size.
+    case downloading(fraction: Double?)
     case failed(String)
+
+    var isDownloading: Bool {
+        if case .downloading = self { true } else { false }
+    }
 }
 
 /// A browser CallTap can read meeting hints from (§6.2).

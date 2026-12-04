@@ -24,7 +24,8 @@ protocol PermissionProbing: AnyObject {
     func registerLoginItem() throws
     func unregisterLoginItem() throws
     func runSystemAudioTest() async -> SelfTestRecord.Outcome
-    func downloadSpeechModel(locale: Locale) async throws
+    /// Downloads the speech model, reporting 0…1 from any thread.
+    func downloadSpeechModel(locale: Locale, progress: @escaping @Sendable (Double) -> Void) async throws
 }
 
 /// The real system. Every read is side-effect free (no prompts); prompts
@@ -125,11 +126,11 @@ final class LivePermissionProbes: PermissionProbing {
         }
     }
 
-    func downloadSpeechModel(locale: Locale) async throws {
+    func downloadSpeechModel(locale: Locale, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard let engine = await TranscriberChooser.engine(for: locale) else {
             throw NoSpeechEngine(locale: locale)
         }
-        try await engine.prepare(locale: locale)
+        try await engine.prepare(locale: locale, progress: progress)
     }
 }
 

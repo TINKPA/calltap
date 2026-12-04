@@ -177,7 +177,7 @@ enum SampleData {
         case .edge:
             return PermissionContext(languageName: language,
                                      lastSelfTest: SelfTestRecord(outcome: .failed(message: "The audio device could not start."), date: now),
-                                     modelDownload: .downloading)
+                                     modelDownload: .downloading(fraction: 0.42))
         }
     }
 
@@ -193,9 +193,7 @@ enum SampleData {
         s.transcriptionLocale = "en-US"
         s.hookPath = "~/bin/calltap-hook.sh"
         s.deniedApps = ["telegram"]
-        if let entry = AppCatalog.Entry.userApp(bundleID: "com.example.softphone", name: "Softphone") {
-            s.userApps = [entry]
-        }
+        s.userApps = [.userApp(bundleID: "com.example.softphone", name: "Softphone")]
         return s
     }
 }

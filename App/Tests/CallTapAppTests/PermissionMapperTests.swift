@@ -106,8 +106,10 @@ import UserNotifications
         #expect(PermissionMapper.speechModel(.noEngine, c).status == .unavailable)
         c.modelDownload = .failed("disk full")
         #expect(PermissionMapper.speechModel(.needsDownload, c).detail?.contains("disk full") == true)
-        c.modelDownload = .downloading
+        c.modelDownload = .downloading(fraction: 0.4)
         #expect(PermissionMapper.speechModel(.needsDownload, c).status == .downloading)
+        #expect(PermissionMapper.speechModel(.needsDownload, c).progress == 0.4)
+        #expect(PermissionMapper.speechModel(.needsDownload, c).actions.isEmpty)
         c = PermissionContext(transcriptionEnabled: false)
         let off = PermissionMapper.speechModel(.needsDownload, c)
         #expect(off.requirement == .optional)

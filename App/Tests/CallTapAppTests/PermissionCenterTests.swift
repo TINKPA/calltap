@@ -30,9 +30,15 @@ final class FakeProbes: PermissionProbing {
     }
     func unregisterLoginItem() throws { readings.loginItem = .notRegistered }
     func runSystemAudioTest() async -> SelfTestRecord.Outcome { requested.append("selfTest"); return testOutcome }
-    func downloadSpeechModel(locale: Locale) async throws {
+    /// Progress values reported by the fake download, in order.
+    var downloadSteps: [Double] = [0.25, 0.5, 1]
+    /// Runs after the progress reports, before the download finishes.
+    var midDownload: (@MainActor () async -> Void)?
+    func downloadSpeechModel(locale: Locale, progress: @escaping @Sendable (Double) -> Void) async throws {
         requested.append("download")
         if let downloadError { throw downloadError }
+        for step in downloadSteps { progress(step) }
+        await midDownload?()
         readings.speechModel = .ready
     }
 }
@@ -100,6 +106,30 @@ final class FakeProbes: PermissionProbing {
         await c.downloadSpeechModel()
         #expect(c.modelDownload == .idle)
         #expect(c.item(.speechModel)?.status == .allowed)
+    }
+
+    @Test func downloadReportsProgressOnTheRow() async {
+        let probes = FakeProbes(SampleData.readings(.fresh))
+        probes.downloadSteps = [0.1, 0.42]
+        let c = center(probes)
+        await c.refresh()
+        var seen: PermissionItem?
+        probes.midDownload = {
+            for _ in 0..<10 { await Task.yield() }
+            seen = c.item(.speechModel)
+        }
+        await c.downloadSpeechModel()
+        #expect(seen?.status == .downloading)
+        #expect(seen?.progress == 0.42)
+        #expect(c.item(.speechModel)?.progress == nil)
+    }
+
+    @Test func secondDownloadClickIsIgnored() async {
+        let probes = FakeProbes(SampleData.readings(.fresh))
+        let c = center(probes)
+        probes.midDownload = { await c.downloadSpeechModel() }
+        await c.downloadSpeechModel()
+        #expect(probes.requested.filter { $0 == "download" }.count == 1)
     }
 
     @Test func loginItemErrorIsReportedNotHidden() async {
