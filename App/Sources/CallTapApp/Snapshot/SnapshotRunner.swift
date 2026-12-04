@@ -177,6 +177,14 @@ enum SnapshotRunner {
             settings("permissions-\(preset.rawValue)",
                      PermissionsPane(items: SampleData.permissions(preset), perform: { _, _ in }), height: 1500)
         }
+        // Right after asking for notifications: macOS reports denied while its banner is open.
+        var asked = SampleData.permissions(.fresh)
+        if let i = asked.firstIndex(where: { $0.kind == .notifications }) {
+            asked[i].status = .denied
+            asked[i].actions = [.openSettings]
+            asked[i].detail = PermissionCenter.notificationsAskedHint
+        }
+        settings("permissions-notificationsAsked", PermissionsPane(items: asked, perform: { _, _ in }), height: 1500)
         let catalog = AppCatalog.bundledOrEmpty.apps
         settings("apps", AppsPane(settings: .constant(s), catalogApps: catalog, addApp: {}), height: 1400)
         for preset in [SampleData.PermissionPreset.allowed, .denied] {

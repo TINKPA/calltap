@@ -95,3 +95,10 @@ public struct FoundationModelsSummarizer: Summarizer {
         }
     }
 }
+
+/// User-facing reasons the summarizer reports, localized in this module.
+public enum SummaryReasons {
+    public static var appleIntelligenceOff: String {
+        String(localized: "Turn on Apple Intelligence in System Settings to get call summaries.", bundle: .module)
+    }
+}

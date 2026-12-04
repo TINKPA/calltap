@@ -1,3 +1,4 @@
+import Summary
 import AVFoundation
 import AudioCapture
 import CallTapCore
@@ -158,7 +159,7 @@ enum SampleData {
                 browsers: [.init(browser: safari, running: true, automation: PermissionMapper.aeWouldRequireConsent),
                            .init(browser: chrome, running: false, automation: nil)],
                 accessibilityTrusted: false, loginItem: .notRegistered, speechModel: .needsDownload,
-                appleIntelligence: .unsupported(reason: "Apple Intelligence is turned off in System Settings."))
+                appleIntelligence: .unsupported(reason: SummaryReasons.appleIntelligenceOff))
         case .denied:
             return PermissionReadings(
                 microphone: .denied, systemAudioPreflight: .unknown, notifications: .denied,
