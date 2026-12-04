@@ -1,62 +1,37 @@
-import AudioCapture
-import CallTapCore
-import Detection
 import Foundation
-import Library
 
-// Debug tool shipped inside the app bundle (§4):
-//   calltap list
-//   calltap record <app|pid>
-//   calltap detect --replay <file.jsonl>
-//   calltap assertions
-//   calltap catalog
+// Debug tool shipped inside the app bundle (§4). Every command prints plain
+// text meant for a terminal or a bug report.
 
 let usage = """
 usage: calltap <command>
-  list                      audio processes right now (mic / output)
-  record <app|pid>          record one app's audio and the mic until Ctrl-C
-  detect --replay <jsonl>   run the detector over recorded snapshots
-  assertions                power assertions per process (browser meeting hints)
-  catalog                   print the bundled app catalog
+  list                          audio processes right now (mic / output, catalog app)
+  record <app|pid> [--out DIR]  record one app's audio and the mic until Ctrl-C
+  detect --replay <jsonl>       run the detector over recorded snapshots
+  assertions                    power assertions per process (browser meeting hints)
+  catalog                       print the bundled app catalog
+  transcribe <file> [--locale ID]
+                                transcribe one audio file on-device (e.g. --locale en-US)
+  version                       print the version
 """
 
-func fail(_ message: String) -> Never {
-    FileHandle.standardError.write(Data((message + "\n").utf8))
-    exit(1)
-}
-
-var args = CommandLine.arguments.dropFirst()
-guard let command = args.popFirst() else { fail(usage) }
-
 do {
+    var args = Arguments(CommandLine.arguments.dropFirst())
+    guard let command = args.next() else { throw CLIError(usage) }
     switch command {
-    case "catalog":
-        let catalog = try AppCatalog.bundled()
-        for app in catalog.apps {
-            print("\(app.id.padding(toLength: 16, withPad: " ", startingAt: 0)) \(app.kind.rawValue.padding(toLength: 8, withPad: " ", startingAt: 0)) \(app.bundleIDs.joined(separator: ", "))")
-        }
-    case "list":
-        let snapshot = try AudioProcessMonitor().snapshotNow()
-        for p in snapshot.processes {
-            print("\(p.pid)\t\(p.isUsingMic ? "mic" : "-")\t\(p.isOutputting ? "out" : "-")\t\(p.bundleID)")
-        }
-    case "detect":
-        guard args.popFirst() == "--replay", let path = args.popFirst() else { fail(usage) }
-        var detector = CallDetector(catalog: try AppCatalog.bundled())
-        let text = try String(contentsOfFile: path, encoding: .utf8)
-        for line in text.split(separator: "\n") where !line.isEmpty {
-            let snapshot = try JSONDecoder().decode(AudioSnapshot.self, from: Data(line.utf8))
-            for action in detector.step(snapshot, recording: nil) {
-                print(String(format: "%9.1f  ", snapshot.time) + "\(action)")
-            }
-        }
-    case "record", "assertions":
-        throw NotImplemented("calltap \(command)")
-    case "-h", "--help", "help":
-        print(usage)
-    default:
-        fail(usage)
+    case "list": try listProcesses()
+    case "record": try await record(query: args.required("an app name or pid"), out: args.option("--out"))
+    case "detect": try replay(args)
+    case "assertions": try listAssertions()
+    case "catalog": try printCatalog()
+    case "transcribe":
+        try await transcribe(file: args.required("an audio file"), locale: args.option("--locale"))
+    case "version", "--version": print("calltap \(cliVersion())")
+    case "help", "-h", "--help": print(usage)
+    default: throw CLIError("unknown command \"\(command)\"\n\n\(usage)")
     }
+} catch let error as CLIError {
+    fail(error.message)
 } catch {
     fail("calltap: \(error)")
 }
