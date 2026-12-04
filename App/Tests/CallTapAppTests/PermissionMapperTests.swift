@@ -96,7 +96,8 @@ import UserNotifications
         #expect(approval.status == .needsCheck)
         #expect(approval.actions == [.openSettings])
         #expect(PermissionMapper.launchAtLogin(.notRegistered).actions == [.request])
-        #expect(PermissionMapper.launchAtLogin(.notFound).status == .unavailable)
+        #expect(PermissionMapper.launchAtLogin(.notFound).status == .notAsked)
+        #expect(PermissionMapper.launchAtLogin(.notFound).actions == [.request])
     }
 
     @Test func speechModel() {

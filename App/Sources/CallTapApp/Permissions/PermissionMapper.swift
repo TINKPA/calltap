@@ -230,10 +230,9 @@ enum PermissionMapper {
             item.statusLabel = L("Needs approval")
             item.detail = L("Allow CallTap in System Settings › General › Login Items.")
             item.actions = [.openSettings]
-        case .notRegistered: item.status = .notAsked; item.statusLabel = L("Off"); item.actions = [.request]
-        case .notFound:
-            item.status = .unavailable
-            item.detail = L("Move CallTap to the Applications folder to start it at login.")
+        // `mainApp` reports .notFound until it has been registered once, wherever
+        // the app lives; only a failed register() means it cannot start at login.
+        case .notRegistered, .notFound: item.status = .notAsked; item.statusLabel = L("Off"); item.actions = [.request]
         @unknown default: item.status = .unknown
         }
         return item

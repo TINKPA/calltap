@@ -804,6 +804,12 @@ Live checks done on 2026-12-04 with the installed ad-hoc build:
   reached the system: tccd logged AUTHREQ_PROMPTING for
   kTCCServiceSpeechRecognition, and the Automation and Accessibility
   prompts appeared on screen.
+- Notifications, once denied: the row shows "Not allowed" with "Open System
+  Settings", which lands on CallTap's own page in Notifications.
+- Launch at Login: `SMAppService.mainApp` reports `.notFound` until the app
+  has registered once, even from ~/Applications, so `.notFound` now maps to
+  "Off" with a switch. Turning it on in General showed "On"; turning it off
+  showed "Off" again.
 
 
 Decisions for the author:

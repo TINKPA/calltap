@@ -149,7 +149,9 @@ final class PermissionCenter: ObservableObject {
             if on { try probes.registerLoginItem() } else { try probes.unregisterLoginItem() }
             settings.value.launchAtLogin = on
         } catch {
-            actionError = error.localizedDescription
+            actionError = on
+                ? L("Move CallTap to the Applications folder to start it at login.") + " (\(error.localizedDescription))"
+                : error.localizedDescription
         }
         refreshSoon()
     }
