@@ -35,8 +35,8 @@ struct LegacyImportState: Equatable {
     var isOtherFolder: Bool
     /// Make the chosen folder the recordings folder (only offered when `isOtherFolder`).
     var useAsLibrary = true
-    /// A restart is possible now (no recording open).
-    var canRestart = true
+    /// A call is being recorded, so a new library folder applies when it ends.
+    var callInProgress = false
 }
 
 struct LegacyImportActions {
@@ -44,7 +44,6 @@ struct LegacyImportActions {
     var cancel: () -> Void = {}
     var start: () -> Void = {}
     var done: () -> Void = {}
-    var restart: () -> Void = {}
 }
 
 /// The dry-run summary and result of importing prototype recordings.
@@ -76,12 +75,16 @@ struct LegacyImportSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("legacyImport.folder")
-                    ForEach(Self.details(state), id: \.self) { line in
-                        Text(line)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                    // One container: an identifier on ForEach would repeat on every line.
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Self.details(state), id: \.self) { line in
+                            Text(line)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("legacyImport.details")
                 }
             }
@@ -89,7 +92,7 @@ struct LegacyImportSheet: View {
                 Toggle(isOn: Binding(get: { state.useAsLibrary }, set: { actions.setUseAsLibrary($0) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Use this folder for recordings"))
-                        Text(L("Imported recordings appear in the Library only if it uses this folder. CallTap switches when it restarts."))
+                        Text(L("Imported recordings appear in the Library only if it uses this folder."))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -130,19 +133,9 @@ struct LegacyImportSheet: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("legacyImport.stop")
         case .finished, .failed:
-            if Self.offersRestart(state) {
-                Button(L("Restart Later"), action: actions.done)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("legacyImport.later")
-                Button(L("Restart Now"), action: actions.restart)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!state.canRestart)
-                    .accessibilityIdentifier("legacyImport.restart")
-            } else {
-                Button(L("Done"), action: actions.done)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("legacyImport.done")
-            }
+            Button(L("Done"), action: actions.done)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("legacyImport.done")
         }
     }
 
@@ -156,8 +149,8 @@ struct LegacyImportSheet: View {
         }
     }
 
-    /// The import switched the recordings folder, which needs a restart.
-    static func offersRestart(_ s: LegacyImportState) -> Bool {
+    /// The import made the chosen folder the recordings folder.
+    static func switchedLibrary(_ s: LegacyImportState) -> Bool {
         guard s.isOtherFolder, s.useAsLibrary, case .finished(let report) = s.phase else { return false }
         return report.imported + report.alreadyImported > 0
     }
@@ -202,8 +195,10 @@ struct LegacyImportSheet: View {
             if r.skipped > 0 {
                 lines.append(L("\(String(r.skipped)) skipped: no audio, still being written, or an unreadable file."))
             }
-            if offersRestart(s) {
-                lines.append(L("CallTap switches to this folder when it restarts."))
+            if switchedLibrary(s) {
+                lines.append(s.callInProgress
+                    ? L("CallTap switches to this folder when the call being recorded ends.")
+                    : L("The Library now shows this folder."))
             }
             return lines
         case .failed(let message):

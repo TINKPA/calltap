@@ -55,13 +55,29 @@ import Testing
         #expect(LegacyImportSheet.details(state(.finished(done))).contains { $0.hasPrefix("2 skipped") })
     }
 
-    @Test func restartOnlyWhenTheLibraryFolderChanges() {
+    @Test func switchesOnlyWhenTheLibraryFolderChanges() {
         let done = LegacyImportResult(imported: 5, alreadyImported: 0, skipped: 0)
-        #expect(LegacyImportSheet.offersRestart(state(.finished(done))))
-        #expect(!LegacyImportSheet.offersRestart(state(.finished(done), other: false)))
-        #expect(!LegacyImportSheet.offersRestart(state(.finished(done), use: false)))
-        #expect(!LegacyImportSheet.offersRestart(state(.finished(.init(imported: 0, alreadyImported: 0, skipped: 1)))))
-        #expect(!LegacyImportSheet.offersRestart(state(.preview(.init(importable: 1, alreadyImported: 0)))))
+        #expect(LegacyImportSheet.switchedLibrary(state(.finished(done))))
+        #expect(!LegacyImportSheet.switchedLibrary(state(.finished(done), other: false)))
+        #expect(!LegacyImportSheet.switchedLibrary(state(.finished(done), use: false)))
+        #expect(!LegacyImportSheet.switchedLibrary(state(.finished(.init(imported: 0, alreadyImported: 0, skipped: 1)))))
+        #expect(!LegacyImportSheet.switchedLibrary(state(.preview(.init(importable: 1, alreadyImported: 0)))))
+    }
+
+    /// The library follows the folder at once; no restart is offered any more.
+    @Test func switchedFolderSaysWhenItApplies() {
+        let done = LegacyImportResult(imported: 5, alreadyImported: 0, skipped: 0)
+        var s = state(.finished(done))
+        #expect(LegacyImportSheet.details(s).last == "The Library now shows this folder.")
+        s.callInProgress = true
+        #expect(LegacyImportSheet.details(s).last
+            == "CallTap switches to this folder when the call being recorded ends.")
+    }
+
+    @Test func pendingSwitchComparesStandardizedPaths() {
+        let a = URL(fileURLWithPath: "/tmp/lib")
+        #expect(!AppModel.isPendingSwitch(settings: URL(fileURLWithPath: "/tmp/./lib"), active: a))
+        #expect(AppModel.isPendingSwitch(settings: URL(fileURLWithPath: "/tmp/other"), active: a))
     }
 
     @Test func diagnosticsSettingsHideTheHomeFolder() {

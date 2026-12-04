@@ -103,6 +103,9 @@ struct SessionActions {
     var rename: () -> Void = {}
     var trash: () -> Void = {}
     var hookConfigured = true
+    /// The session is being recorded: its audio is still open, so it can be
+    /// renamed or revealed but not processed or trashed until it ends.
+    var isLive = false
 }
 
 struct SessionActionsMenu: View {
@@ -115,14 +118,17 @@ struct SessionActionsMenu: View {
             .accessibilityIdentifier("session.rename")
         Divider()
         Button(L("Transcribe Again"), systemImage: "captions.bubble", action: actions.retranscribe)
+            .disabled(actions.isLive)
             .accessibilityIdentifier("session.retranscribe")
         Button(L("Summarize Again"), systemImage: "text.alignleft", action: actions.summarize)
+            .disabled(actions.isLive)
             .accessibilityIdentifier("session.summarize")
         Button(L("Run Hook Again"), systemImage: "terminal", action: actions.runHook)
-            .disabled(!actions.hookConfigured)
+            .disabled(actions.isLive || !actions.hookConfigured)
             .accessibilityIdentifier("session.runHook")
         Divider()
         Button(L("Move to Trash"), systemImage: "trash", role: .destructive, action: actions.trash)
+            .disabled(actions.isLive)
             .accessibilityIdentifier("session.trash")
     }
 }
@@ -140,7 +146,10 @@ struct PlayerState {
 
 struct PlayerActions {
     var togglePlay: () -> Void = {}
+    /// Scrubber: moves the position, keeps playing or paused as it was.
     var seek: (TimeInterval) -> Void = { _ in }
+    /// Transcript line: moves there and plays.
+    var playFrom: (TimeInterval) -> Void = { _ in }
     var toggleMute: (TwoTrackPlayer.Track) -> Void = { _ in }
     var toggleSolo: (TwoTrackPlayer.Track) -> Void = { _ in }
 }
@@ -191,6 +200,12 @@ struct SessionDetailView: View {
                     }
                 }
                 .foregroundStyle(.secondary)
+                if let device = SessionPresentation.inputDevice(detail.manifest) {
+                    Label(L("Microphone: \(device)"), systemImage: "mic")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("detail.inputDevice")
+                }
                 ProcessingBadge(state: item.processing)
                     .padding(.top, 2)
                 ForEach(item.warnings, id: \.self) { warning in
@@ -227,7 +242,7 @@ struct SessionDetailView: View {
                 TranscriptView(transcript: transcript,
                                activeLine: player.isPlaying || player.currentTime > 0
                                    ? transcript.lineID(at: player.currentTime) : nil,
-                               seek: playerActions.seek)
+                               seek: playerActions.playFrom)
             } else {
                 switch detail.manifest.transcript {
                 case .failed(let message):

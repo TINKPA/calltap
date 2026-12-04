@@ -62,7 +62,7 @@ enum LiveStatus: Equatable, Sendable {
         }
     }
 
-    /// No recording is open, so the app can quit or restart without losing audio.
+    /// No recording is open, so the app can quit or switch libraries without losing audio.
     var isQuiet: Bool {
         switch self {
         case .paused, .listening, .detected: true

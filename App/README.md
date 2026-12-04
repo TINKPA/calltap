@@ -3,8 +3,8 @@
 The SwiftUI menu bar app on top of the `Recording` product (docs/ARCHITECTURE.md §6.3, §8).
 
 - `Model/` — `AppModel` (composition root around `SessionController.live()`),
-  `BackendBridge` (prototype import and detection trace, the calls the
-  controller does not offer yet), `LibraryModel`, `TwoTrackPlayer`,
+  `LegacyImportPreview` (counts prototype recordings before
+  `SessionController.importLegacy(from:)` runs), `LibraryModel`, `TwoTrackPlayer`,
   `UpdaterModel` (Sparkle), `Notifier`.
 - `Permissions/` — `PermissionCenter` and the pure `PermissionMapper`; every
   permission CallTap depends on, with its real state and the action that fixes it.

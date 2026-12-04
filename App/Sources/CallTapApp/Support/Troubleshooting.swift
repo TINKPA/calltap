@@ -49,7 +49,7 @@ enum Troubleshooting {
         panel.message = L("The trace lists the apps using audio and their sound levels. It holds no audio.")
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        try DetectionTrace.write(try BackendBridge.detectionTrace(model.controller), to: url)
+        try model.controller.saveDetectionTrace(to: url)
         Log.detection.info("detection trace saved")
         return url
     }

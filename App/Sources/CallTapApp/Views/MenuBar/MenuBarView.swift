@@ -5,6 +5,8 @@ import SwiftUI
 /// Everything the menu shows, as plain values (so it can be snapshotted).
 struct MenuBarState {
     var status: LiveStatus
+    /// The "Detect calls" switch; nil derives it from `status` (snapshots).
+    var detectionOn: Bool?
     var remoteDB: Double = -120
     var micDB: Double = -120
     var mode: SessionController.Mode = .ask
@@ -15,6 +17,10 @@ struct MenuBarState {
     var lastError: String?
     var recent: [SessionListItem] = []
     var now = Date()
+
+    /// Detection can be off while a recording runs, so the switch does not
+    /// follow the status alone.
+    var isDetecting: Bool { detectionOn ?? (status != .paused) }
 }
 
 /// What the menu's controls do.
@@ -80,12 +86,12 @@ struct MenuBarView: View {
             Text(verbatim: "CallTap")
                 .font(.headline)
             Spacer()
-            Toggle(L("Detect calls"), isOn: Binding(get: { state.status != .paused },
+            Toggle(L("Detect calls"), isOn: Binding(get: { state.isDetecting },
                                                    set: { actions.setDetection($0) }))
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .controlSize(.small)
-                .help(state.status == .paused ? L("Resume detection") : L("Pause detection"))
+                .help(state.isDetecting ? L("Pause detection") : L("Resume detection"))
                 .accessibilityLabel(L("Detect calls"))
                 .accessibilityIdentifier("menu.detectionToggle")
         }

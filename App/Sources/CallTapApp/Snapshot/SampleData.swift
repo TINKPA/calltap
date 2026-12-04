@@ -46,16 +46,30 @@ enum SampleData {
         return m
     }
 
+    static func withMic(_ m: SessionManifest) -> SessionManifest {
+        var m = m
+        m.tracks[1].inputDevice = "MacBook Pro Microphone"
+        return m
+    }
+
+    static func refusedCompression(_ m: SessionManifest) -> SessionManifest {
+        var m = m
+        m.tracks[0].file = "remote.caf"
+        m.tracks[0].codec = .caf
+        m.tracks[0].compressionError = "The disk is full."
+        return m
+    }
+
     static let doneT = ArtifactStatus.done(file: "transcript.md", engine: "apple.speechtranscriber", locale: "en-US")
     static let doneS = ArtifactStatus.done(file: "summary.md", engine: "apple.foundationmodels", locale: "en-US")
 
     static let manifests: [SessionManifest] = [
-        manifest("Zoom", "us.zoom.xos", minutesAgo: 75, length: 57, transcript: doneT, summary: doneS),
+        withMic(manifest("Zoom", "us.zoom.xos", minutesAgo: 75, length: 57, transcript: doneT, summary: doneS)),
         manifest("FaceTime", "com.apple.FaceTime", minutesAgo: 60 * 5, length: 12, transcript: doneT),
         manifest("WeChat", "com.tencent.xinWeChat", minutesAgo: 60 * 26, length: 31),
-        manifest("Microsoft Teams", "com.microsoft.teams2", minutesAgo: 60 * 30, length: 44,
-                 transcript: doneT, summary: .failed(message: "The model is not ready."),
-                 flags: [SessionPresentation.suspectNoPermissionFlag]),
+        refusedCompression(manifest("Microsoft Teams", "com.microsoft.teams2", minutesAgo: 60 * 30, length: 44,
+                                    transcript: doneT, summary: .failed(message: "The model is not ready."),
+                                    flags: [SessionPresentation.suspectNoPermissionFlag, "micUnavailable"])),
         manifest("Google Chrome", "com.google.Chrome", minutesAgo: 60 * 50, length: 23,
                  transcript: .failed(message: "No speech model for Chinese (China mainland).")),
         manifest("Slack", "com.tinyspeck.slackmacgap", minutesAgo: 60 * 72, length: 8, transcript: doneT,

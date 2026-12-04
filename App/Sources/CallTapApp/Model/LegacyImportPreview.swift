@@ -1,14 +1,8 @@
-import CallTapCore
-import Detection
 import Foundation
 import Library
-import Recording
 
-// The backend calls Settings › Advanced needs that `SessionController` does
-// not offer yet. Each goes through `BackendBridge`, so switching to the
-// controller's own API is a one-line change here:
-// - `importLegacy` → `SessionController.importLegacy(from:)`
-// - `detectionTrace` → the controller's `DetectionTraceBuffer`
+// The import itself is `SessionController.importLegacy(from:)`; this only
+// counts what it would do, by folder names, before the user says Import.
 
 /// What a prototype folder holds, counted before anything is written.
 struct LegacyImportPreview: Equatable, Sendable {
@@ -48,26 +42,4 @@ struct LegacyImportPreview: Equatable, Sendable {
 
     /// `<query>-yyyy-MM-ddTHH-mm-ssZ`, as `LegacyImporter` parses it.
     private static let folderNamePattern = #"^.+-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$"#
-}
-
-@MainActor
-enum BackendBridge {
-    /// Writes a `session.json` into every prototype recording under `folder`,
-    /// in place; audio is never moved. App names come from the user's catalog.
-    static func importLegacy(_ controller: SessionController, from folder: URL) async throws
-        -> LegacyImporter.Report {
-        let catalog = AppCatalog.bundledOrEmpty.merged(userApps: controller.settings.value.userApps, denied: [])
-        return try await LegacyImporter.importFolders(in: folder) { query in
-            guard let entry = catalog.entry(forBundleID: query) else { return nil }
-            return LegacyImporter.AppIdentity(name: entry.name, bundleID: query)
-        }
-    }
-
-    /// What detection saw, as trace lines for a bug report. Until the
-    /// controller keeps its own rolling buffer this is one snapshot taken now.
-    static func detectionTrace(_ controller: SessionController) throws -> [TraceEntry] {
-        var buffer = DetectionTraceBuffer()
-        buffer.record(try AudioProcessMonitor().snapshotNow())
-        return buffer.entries
-    }
 }
