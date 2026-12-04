@@ -208,7 +208,7 @@ struct OnboardingView: View {
             if state.step == .done {
                 Button(L("Done"), action: actions.finish)
                     .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("onboarding.done")
+                    .accessibilityIdentifier("onboarding.finish")
             } else {
                 Button(L("Continue"), action: actions.next)
                     .keyboardShortcut(.defaultAction)

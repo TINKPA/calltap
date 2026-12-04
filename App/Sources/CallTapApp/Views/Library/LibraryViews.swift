@@ -151,6 +151,8 @@ struct SessionDetailView: View {
     let detail: SessionDetail
     let player: PlayerState
     let playerActions: PlayerActions
+    /// "Transcribe Again" next to a failed transcript.
+    var retranscribe: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -229,8 +231,18 @@ struct SessionDetailView: View {
             } else {
                 switch detail.manifest.transcript {
                 case .failed(let message):
-                    Label(L("Transcription failed: \(message)"), systemImage: "exclamationmark.triangle.fill")
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label {
+                            Text(L("Transcription failed: \(message)"))
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
+                        }
                         .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("detail.transcriptFailed")
+                        Button(L("Transcribe Again"), action: retranscribe)
+                            .accessibilityIdentifier("detail.retranscribe")
+                    }
                 case .unavailable(let reason):
                     Label(reason, systemImage: "info.circle").foregroundStyle(.secondary)
                 default:
@@ -283,7 +295,7 @@ struct TwoTrackPlayerView: View {
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 44, alignment: .leading)
             }
-            HStack(spacing: 16) {
+            HStack(spacing: 24) {
                 ForEach(TwoTrackPlayer.Track.allCases, id: \.self) { track in
                     trackControls(track)
                 }
@@ -314,7 +326,7 @@ struct TwoTrackPlayerView: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
             Text(track.label)
-                .frame(minWidth: 36, alignment: .leading)
+                .padding(.trailing, 2)
             Toggle(isOn: Binding(get: { state.muted.contains(track) }, set: { _ in actions.toggleMute(track) })) {
                 Text(verbatim: "M")
             }

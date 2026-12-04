@@ -37,7 +37,7 @@ enum ProcessingState: Hashable, Sendable {
         case .summarized: "text.badge.checkmark"
         case .transcribed: "text.quote"
         case .notTranscribed: "minus.circle"
-        case .failed: "exclamationmark.triangle.fill"
+        case .failed: "exclamationmark.circle.fill"
         case .unavailable: "text.badge.xmark"
         }
     }

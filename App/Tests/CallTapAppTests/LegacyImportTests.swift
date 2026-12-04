@@ -49,7 +49,7 @@ import Testing
         #expect(LegacyImportSheet.headline(state(.preview(.init(importable: 0, alreadyImported: 4))))
             == "No new prototype recordings in this folder")
         #expect(LegacyImportSheet.details(state(.preview(.init(importable: 0, alreadyImported: 4))))
-            .first == "4 already in the Library.")
+            .first == "4 already imported.")
         let done = LegacyImportResult(imported: 5, alreadyImported: 0, skipped: 2)
         #expect(LegacyImportSheet.headline(state(.finished(done))) == "Imported 5 recordings")
         #expect(LegacyImportSheet.details(state(.finished(done))).contains { $0.hasPrefix("2 skipped") })

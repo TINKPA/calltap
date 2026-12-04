@@ -1,7 +1,7 @@
 /* Generated from L("…") calls in App/Sources/CallTapApp; keys are the English text. */
 
 "%@ %@" = "%@ %@";
-"%@ already in the Library." = "%@ already in the Library.";
+"%@ already imported." = "%@ already imported.";
 "%@ at %@: %@" = "%@ at %@: %@";
 "%@ call detected" = "%@ call detected";
 "%@ call" = "%@ call";
@@ -11,7 +11,7 @@
 "%@ meeting detected" = "%@ meeting detected";
 "%@ recordings to import" = "%@ recordings to import";
 "%@ skipped: no audio, still being written, or an unreadable file." = "%@ skipped: no audio, still being written, or an unreadable file.";
-"%@ were already in the Library." = "%@ were already in the Library.";
+"%@ were imported before." = "%@ were imported before.";
 "%@: %@" = "%@: %@";
 "1 recording to import" = "1 recording to import";
 "Accessibility" = "Accessibility";

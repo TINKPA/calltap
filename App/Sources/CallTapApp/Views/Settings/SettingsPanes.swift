@@ -66,11 +66,14 @@ struct GeneralPane: View {
                 }
                 if libraryChangePending {
                     HStack(alignment: .firstTextBaseline) {
-                        Label(canRestart ? L("CallTap switches to this folder when it restarts.")
-                                         : L("CallTap switches to this folder after this call, when it restarts."),
-                              systemImage: "arrow.clockwise.circle.fill")
+                        Label {
+                            Text(canRestart ? L("CallTap switches to this folder when it restarts.")
+                                            : L("CallTap switches to this folder after this call, when it restarts."))
+                                .foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "info.circle.fill").foregroundStyle(.tint)
+                        }
                             .font(.callout)
-                            .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("general.restartNotice")
                         Spacer()
@@ -608,6 +611,7 @@ struct FormFooter: View {
         Text(text)
             .font(.callout)
             .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
     }

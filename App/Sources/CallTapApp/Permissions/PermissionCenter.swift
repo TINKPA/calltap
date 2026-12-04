@@ -81,7 +81,13 @@ final class PermissionCenter: ObservableObject {
     private func remap() {
         guard let lastReadings else { return }
         let mapped = PermissionMapper.items(lastReadings, context)
-        if mapped != items { items = mapped }
+        guard mapped != items else { return }
+        let changed = mapped.filter { new in items.first { $0.id == new.id }?.status != new.status }
+        if !changed.isEmpty {
+            let summary = changed.map { "\($0.id)=\(String(describing: $0.status))" }.joined(separator: " ")
+            Log.session.info("permissions: \(summary, privacy: .public)")
+        }
+        items = mapped
     }
 
     func beginLiveUpdates() {

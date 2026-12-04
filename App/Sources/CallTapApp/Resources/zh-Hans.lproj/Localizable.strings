@@ -1,7 +1,7 @@
 /* Generated from L("…") calls in App/Sources/CallTapApp; keys are the English text. */
 
 "%@ %@" = "%1$@ %2$@";
-"%@ already in the Library." = "资料库里已有 %@ 个。";
+"%@ already imported." = "已导入过 %@ 个。";
 "%@ at %@: %@" = "%1$@，%2$@：%3$@";
 "%@ call detected" = "检测到 %@ 通话";
 "%@ call" = "%@ 通话";
@@ -11,7 +11,7 @@
 "%@ meeting detected" = "检测到 %@ 会议";
 "%@ recordings to import" = "可导入 %@ 个录音";
 "%@ skipped: no audio, still being written, or an unreadable file." = "跳过 %@ 个：没有音频、仍在写入，或文件无法读取。";
-"%@ were already in the Library." = "%@ 个已在资料库中。";
+"%@ were imported before." = "%@ 个之前已导入。";
 "%@: %@" = "%1$@：%2$@";
 "1 recording to import" = "可导入 1 个录音";
 "Accessibility" = "辅助功能";
@@ -29,7 +29,7 @@
 "Apple Intelligence" = "Apple 智能";
 "Apps" = "应用";
 "Asks each browser once, the first time it looks like a meeting. Tells Google Meet or Teams from a video." = "每个浏览器只询问一次，在它第一次像是在开会时询问。用来区分 Google Meet、Teams 会议和普通视频。";
-"Attach the diagnostics archive or the detection trace to a bug report. Neither contains audio, transcripts or summaries." = "报告问题时附上诊断归档或检测记录。两者都不含音频、转写或摘要。";
+"Attach the diagnostics archive or the detection trace to a bug report. Neither contains audio, transcripts or summaries." = "报告问题时附上诊断归档或侦测记录。两者都不含音频、转写或摘要。";
 "Audio stays where it is. CallTap only writes a session.json into each recording's folder." = "音频留在原处。CallTap 只会在每个录音的文件夹里写入一个 session.json。";
 "Automation" = "自动化";
 "Automation: %@" = "自动化：%@";
@@ -43,7 +43,7 @@
 "Browser" = "浏览器";
 "Browsers" = "浏览器";
 "Call apps" = "通话应用";
-"Call detection" = "通话检测";
+"Call detection" = "通话侦测";
 "Call recording" = "通话录音";
 "CallTap Library" = "CallTap 资料库";
 "CallTap can tell you when a transcript is ready or a recording needs attention. This is optional." = "CallTap 可以在转写完成或录音需要处理时通知你。此项可选。";
@@ -232,7 +232,7 @@
 "Running hook…" = "正在运行钩子脚本…";
 "Runs once the transcript and summary are done or have failed. Use it to copy files or log the call elsewhere." = "在转写和摘要完成或失败后运行。可用来复制文件，或把通话记录到别处。";
 "Runs the script on a sample session in a temporary folder." = "在临时文件夹中用示例会话运行脚本。";
-"Save Detection Trace…" = "存储检测记录…";
+"Save Detection Trace…" = "存储侦测记录…";
 "Saving recording…" = "正在保存录音…";
 "Screen Sharing: discard if silent for" = "屏幕共享：静音多久后丢弃";
 "Screen Sharing: stop after silence of" = "屏幕共享：静音多久后停止";
@@ -277,7 +277,7 @@
 "Testing…" = "正在测试…";
 "The archive holds settings, permission states, logs and the list of recordings. It never holds audio, transcripts or summaries." = "归档包含设置、权限状态、日志和录音列表，绝不包含音频、转写或摘要。";
 "The defaults come from real calls. Change them only to fix a problem you can reproduce." = "默认值来自真实通话。只在修复可复现的问题时才修改。";
-"The detection trace could not be saved: %@" = "无法存储检测记录：%@";
+"The detection trace could not be saved: %@" = "无法存储侦测记录：%@";
 "The diagnostics archive could not be written: %@" = "无法写入诊断归档：%@";
 "The folder could not be read: %@" = "无法读取该文件夹：%@";
 "The hook exited with code %@." = "钩子脚本以代码 %@ 退出。";
@@ -293,7 +293,7 @@
 "The session folder, with its audio, transcript and summary, goes to the Trash. You can put it back from there." = "会话文件夹连同其中的音频、转写和摘要会移到废纸篓，可以从那里放回原处。";
 "The test could not run" = "测试未能运行";
 "The tone was heard. Calls will be recorded on both sides." = "已听到提示音，通话双方都会被录下。";
-"The trace lists the apps using audio and their sound levels. It holds no audio." = "检测记录列出正在使用音频的应用及其音量，不含任何音频。";
+"The trace lists the apps using audio and their sound levels. It holds no audio." = "侦测记录列出正在使用音频的应用及其音量，不含任何音频。";
 "Them" = "对方";
 "This Mac has no on-device speech engine for %@." = "这台 Mac 没有支持%@的设备端语音引擎。";
 "Time limit" = "时间限制";

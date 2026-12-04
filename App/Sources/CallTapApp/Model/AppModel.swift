@@ -107,6 +107,8 @@ final class AppModel: ObservableObject {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--demo-prompt") {
             promptPanel?.showDemo(i + 1 < args.count ? args[i + 1] : "ask")
+        } else if let i = args.firstIndex(of: "--show"), i + 1 < args.count {
+            show(args[i + 1])
         } else if !settings.value.onboardingCompleted {
             showOnboarding()
         }
@@ -187,6 +189,27 @@ final class AppModel: ObservableObject {
         if let tab { settingsTab = tab }
         NSApp.activate(ignoringOtherApps: true)
         openSettings?()
+    }
+
+    /// `--show library[.<session id>]|onboarding|settings[.<tab>]` opens a
+    /// window at launch, for UI tests and screenshots (App/UITEST.md).
+    func show(_ screen: String) {
+        if screen.hasPrefix("library."), let id = UUID(uuidString: String(screen.dropFirst(8))) {
+            library.selection = id
+            showLibrary()
+            return
+        }
+        switch screen {
+        case "library": showLibrary()
+        case "onboarding": showOnboarding()
+        case "settings": showSettings()
+        default:
+            if screen.hasPrefix("settings."), let tab = SettingsTab(rawValue: String(screen.dropFirst(9))) {
+                showSettings(tab)
+            } else {
+                Log.session.error("--show: unknown screen \(screen, privacy: .public)")
+            }
+        }
     }
 
     func finishOnboarding() {

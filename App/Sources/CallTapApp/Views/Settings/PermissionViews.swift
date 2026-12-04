@@ -129,7 +129,6 @@ struct PermissionsPane: View {
             }
         }
         .formStyle(.grouped)
-        .accessibilityIdentifier("settings.permissions")
     }
 
     @ViewBuilder

@@ -128,12 +128,12 @@ struct LegacyImportSheet: View {
         case .importing:
             Button(L("Stop"), action: actions.cancel)
                 .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("legacyImport.cancel")
+                .accessibilityIdentifier("legacyImport.stop")
         case .finished, .failed:
             if Self.offersRestart(state) {
                 Button(L("Restart Later"), action: actions.done)
                     .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("legacyImport.done")
+                    .accessibilityIdentifier("legacyImport.later")
                 Button(L("Restart Now"), action: actions.restart)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!state.canRestart)
@@ -186,7 +186,7 @@ struct LegacyImportSheet: View {
         case .preview(let p):
             var lines: [String] = []
             if p.alreadyImported > 0 {
-                lines.append(L("\(String(p.alreadyImported)) already in the Library."))
+                lines.append(L("\(String(p.alreadyImported)) already imported."))
             }
             lines.append(p.isEmpty
                 ? L("Choose the folder the prototype saved its recordings in. Each recording is a folder named after the app and the time, with remote and mic audio inside.")
@@ -197,7 +197,7 @@ struct LegacyImportSheet: View {
         case .finished(let r):
             var lines: [String] = []
             if r.alreadyImported > 0 {
-                lines.append(L("\(String(r.alreadyImported)) were already in the Library."))
+                lines.append(L("\(String(r.alreadyImported)) were imported before."))
             }
             if r.skipped > 0 {
                 lines.append(L("\(String(r.skipped)) skipped: no audio, still being written, or an unreadable file."))

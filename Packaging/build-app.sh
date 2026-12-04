@@ -77,7 +77,11 @@ mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources" "$conten
 
 cp "$bin/CallTapApp" "$contents/MacOS/CallTap"
 cp App/Info.plist "$contents/Info.plist"
-for b in "$bin"/*.bundle(N); do cp -R "$b" "$contents/Resources/"; done
+# Resource bundles of the shipped targets; test targets' bundles stay out.
+for b in "$bin"/*.bundle(N); do
+  [[ "${b:t:r}" == *Tests ]] && continue
+  cp -R "$b" "$contents/Resources/"
+done
 [[ -d "$bin/Sparkle.framework" ]] && ditto "$bin/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
 cp "$bin/calltap" "$contents/Helpers/calltap"
 # The helper finds the package's resource bundles next to itself.

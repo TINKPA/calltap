@@ -322,7 +322,7 @@ struct ProcessingBadge: View {
     private var image: some View {
         switch state {
         case .recording: Image(systemName: state.symbol).foregroundStyle(.red)
-        case .failed: Image(systemName: state.symbol).foregroundStyle(.orange)
+        case .failed: Image(systemName: state.symbol).foregroundStyle(.red)
         case .working, .queued: ProgressView().controlSize(.mini)
         default: Image(systemName: state.symbol)
         }
