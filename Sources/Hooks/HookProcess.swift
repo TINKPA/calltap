@@ -57,7 +57,13 @@ struct HookProcess: Sendable {
         } onCancel: {
             kill(-pid, SIGTERM)
         }
-        watchdog.cancel()
+        if timedOut.withLock({ $0 }) {
+            // The leader may exit on SIGTERM while children that ignore it live on in its
+            // group: let the watchdog deliver the group's SIGKILL after the grace period.
+            _ = try? await watchdog.value
+        } else {
+            watchdog.cancel()
+        }
         // A background child may hold stdin open without reading it; stop writing either way.
         stdinChannel.close(flags: .stop)
         let tail = await stderr.finish(within: drainGrace)

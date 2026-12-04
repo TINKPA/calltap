@@ -61,13 +61,37 @@ public struct FoundationModelsSummarizer: Summarizer {
         throw SummaryError.unavailable(reason: String(localized: "Summaries need macOS 26 or later with Apple Intelligence.", bundle: .module))
     }
 
-    /// Token estimate where `tokenCount(for:)` is unavailable (before macOS 26.4).
+    /// Token estimate where `tokenCount(for:)` is unavailable (before macOS 26.4):
+    /// 0.6 per CJK character (Han, kana, Hangul) and 1.4 per word of any other
+    /// script. Words with accents or in Cyrillic count too; leaving them out made
+    /// a Japanese, Korean or Vietnamese transcript look nearly free, so whole
+    /// transcripts went to the model in one request and failed first.
     public static func estimateTokens(_ text: String) -> Int {
         var cjk = 0
-        for scalar in text.unicodeScalars where (0x3400...0x9FFF).contains(scalar.value) || (0xF900...0xFAFF).contains(scalar.value) {
-            cjk += 1
-        }
-        let words = text.split { $0.isWhitespace || $0.isPunctuation }.filter { $0.unicodeScalars.allSatisfy { $0.isASCII } }.count
+        for scalar in text.unicodeScalars where isCJK(scalar) { cjk += 1 }
+        let words = text.split { $0.isWhitespace || $0.isPunctuation }
+            .filter { word in word.unicodeScalars.contains { !isCJK($0) && !$0.properties.isWhitespace } }
+            .count
         return Int((Double(cjk) * 0.6 + Double(words) * 1.4).rounded(.up))
+    }
+
+    /// Scripts written without spaces between words (Hangul too, which tokenizes like them).
+    private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x1100...0x11FF,   // Hangul jamo
+             0x3040...0x30FF,   // Hiragana, Katakana
+             0x3100...0x312F,   // Bopomofo
+             0x3130...0x318F,   // Hangul compatibility jamo
+             0x31F0...0x31FF,   // Katakana phonetic extensions
+             0x3400...0x4DBF,   // CJK extension A
+             0x4E00...0x9FFF,   // CJK unified ideographs
+             0xAC00...0xD7AF,   // Hangul syllables
+             0xF900...0xFAFF,   // CJK compatibility ideographs
+             0xFF66...0xFF9F,   // Half-width katakana
+             0x20000...0x323AF: // CJK extensions B–H
+            true
+        default:
+            false
+        }
     }
 }

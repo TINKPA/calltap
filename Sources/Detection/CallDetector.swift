@@ -183,7 +183,10 @@ public struct CallDetector: Sendable {
         let family = catalog.family(for: rec.target, in: processes)
         let key = family?.key ?? AppFamily.Key(catalogID: rec.target.catalogID, pid: rec.target.pid)
         if calls[key] == nil {
-            calls[key] = TrackedCall(target: rec.target, assertions: family.map { inCallAssertions($0, s) } ?? [:])
+            // A recording started by hand may target an app that is not in a call yet
+            // (the "Record…" menu lists idle apps): it is not idle until it was active once.
+            calls[key] = TrackedCall(target: rec.target, assertions: family.map { inCallAssertions($0, s) } ?? [:],
+                                     everActive: family?.isActive ?? false)
         }
         recordedKey = key
         return key
@@ -225,6 +228,12 @@ public struct CallDetector: Sendable {
         var actions: [DetectorAction] = []
         for key in calls.keys.sorted(by: { $0.catalogID < $1.catalogID }) where key != recordedKey {
             guard let call = calls[key] else { continue }
+            guard call.everActive else {
+                // A by-hand recording of an idle app that was stopped before its call
+                // began: forget it, so the real call is announced when it starts.
+                calls[key] = nil
+                continue
+            }
             let family = catalog.family(for: call.target, in: processes)
             if newCallStarted(key, family, s), let family, mayAnnounce, actions.isEmpty {
                 calls[key] = nil
@@ -265,7 +274,11 @@ public struct CallDetector: Sendable {
         }
         switch hint(for: family, in: s) {
         case let .meeting(source, _)?:
-            return family.isActive ? (tuning.startConfirm, DetectionTrigger.forHint(source)) : nil
+            // The hint only shortens the wait; the browser itself must still use the mic.
+            // Output alone (a video while another app records) is not a call, even with a
+            // meeting tab open or a stray PeerConnection. Output is not required, so a
+            // meeting where everyone else is muted still starts.
+            return family.isUsingMic ? (tuning.startConfirm, DetectionTrigger.forHint(source)) : nil
         case .notAMeeting?:
             // Video playback plus dictation in the same browser is not a call.
             return nil
@@ -295,8 +308,15 @@ public struct CallDetector: Sendable {
     // MARK: - Shared rules
 
     /// Seconds the call's app has had neither mic nor output; 0 while active.
+    /// A call that was never active (started by hand on an idle app) only
+    /// counts as idle once its app is gone.
     private mutating func idleDuration(_ key: AppFamily.Key, _ family: AppFamily?, _ now: TimeInterval) -> TimeInterval {
         if family?.isActive == true {
+            calls[key]?.idleSince = nil
+            calls[key]?.everActive = true
+            return 0
+        }
+        if family != nil, calls[key]?.everActive == false {
             calls[key]?.idleSince = nil
             return 0
         }
@@ -375,10 +395,14 @@ private struct TrackedCall: Sendable {
     var assertions: [pid_t: Set<UInt32>]
     /// The app had neither mic nor output at some point since it last held in-call assertions.
     var quietSinceAssertionsHeld = false
+    /// The app used the mic or output at some point during the call. Calls the
+    /// detector announced always were; a recording started by hand may not be yet.
+    var everActive: Bool
 
-    init(target: CallTarget, assertions: [pid_t: Set<UInt32>]) {
+    init(target: CallTarget, assertions: [pid_t: Set<UInt32>], everActive: Bool = true) {
         self.target = target
         self.assertions = assertions
+        self.everActive = everActive
     }
 }
 

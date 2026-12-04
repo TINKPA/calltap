@@ -239,3 +239,57 @@ private struct Harness {
     }
     #expect(h.log.count == 1)
 }
+
+private let idleZoomTarget = CallTarget(catalogID: "zoom", appName: "Zoom", bundleID: "us.zoom.xos", kind: .meeting,
+                                        pid: 2000, objectIDs: [90])
+
+/// "Record…" lists idle apps. A recording started by hand before the call
+/// begins must not be stopped (and trashed as too short) 6 s later.
+@Test func byHandRecordingOfAnIdleAppWaitsForTheCall() throws {
+    var h = try Harness()
+    h.recording = RecordingState(target: idleZoomTarget, startedAt: 0)
+    h.run(0...60) { _ in [process(90, 2000, "us.zoom.xos")] }
+    #expect(h.log.isEmpty, "got \(h.log.map(\.1))")
+    h.run(61...100) { _ in [process(90, 2000, "us.zoom.xos", mic: true, out: true)] }
+    h.run(101...110) { _ in [process(90, 2000, "us.zoom.xos")] }
+    #expect(h.log.map(\.1) == [.stopRecording(reason: .callEnded)])
+    #expect(h.log.first?.0 == 107)
+}
+
+/// The same by-hand recording still ends when its app quits.
+@Test func byHandRecordingOfAnIdleAppEndsWhenTheAppQuits() throws {
+    var h = try Harness()
+    h.recording = RecordingState(target: idleZoomTarget, startedAt: 0)
+    h.run(0...30) { _ in [process(90, 2000, "us.zoom.xos")] }
+    h.run(31...40) { _ in [] }
+    #expect(h.log.map(\.1) == [.stopRecording(reason: .callEnded)])
+}
+
+/// Stopped by the user before the call began: the real call is still announced.
+@Test func byHandRecordingStoppedBeforeTheCallDoesNotHideIt() throws {
+    var h = try Harness()
+    h.recording = RecordingState(target: idleZoomTarget, startedAt: 0)
+    h.run(0...10) { _ in [process(90, 2000, "us.zoom.xos")] }
+    h.recording = nil   // the user pressed Stop
+    h.run(11...20) { _ in [process(90, 2000, "us.zoom.xos", mic: true, out: true)] }
+    #expect(h.starts == [13])
+}
+
+/// A meeting hint shortens the browser's wait but does not replace its own mic:
+/// a video playing in Chrome while another app records is not a call, even
+/// with a stray PeerConnection open.
+@Test func browserMeetingHintStillNeedsTheBrowsersMic() throws {
+    let webRTC: [pid_t: [PowerAssertion]] = [
+        7000: [PowerAssertion(id: 9, type: "NoIdleSleepAssertion", name: MeetingHints.webRTCAssertionName)],
+    ]
+    let chrome = { (mic: Bool) in
+        [process(128, 7000, "com.google.Chrome", name: "Google Chrome"),
+         process(129, 7010, "com.google.Chrome.helper", parent: 7000, mic: mic, out: true),
+         process(140, 7100, "com.apple.VoiceMemos", mic: true)]
+    }
+    var h = try Harness()
+    h.run(0...20, assertions: webRTC) { _ in chrome(false) }
+    #expect(h.log.isEmpty, "got \(h.log.map(\.1))")
+    h.run(21...30, assertions: webRTC) { _ in chrome(true) }
+    #expect(h.starts == [23])
+}
