@@ -13,7 +13,10 @@ struct MenuBarContainer: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             MenuBarView(state: state(now: context.date), actions: actions)
         }
-        .onAppear { Task { await permissions.refresh() } }
+        .onAppear {
+            Task { await permissions.refresh() }
+            Task { await library.reload() }
+        }
     }
 
     private func state(now: Date) -> MenuBarState {

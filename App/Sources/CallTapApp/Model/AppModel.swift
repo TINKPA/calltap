@@ -70,11 +70,22 @@ final class AppModel: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var started = false
 
-    init(controller: SessionController = .live()) {
+    init(controller: SessionController = AppModel.makeController()) {
         self.controller = controller
         activeLibraryURL = controller.store.root
         permissions = PermissionCenter(probes: LivePermissionProbes(), settings: controller.settings)
         updater = UpdaterModel(automaticChecks: controller.settings.value.automaticUpdateChecks)
+    }
+
+    /// The live pipeline; DEBUG builds can script a call instead
+    /// (`--simulate-call <bundle ID> [seconds] [delay]`, App/UITEST.md).
+    static func makeController() -> SessionController {
+        #if DEBUG
+        if let simulation = SessionController.Simulation(arguments: CommandLine.arguments) {
+            return .simulated(simulation)
+        }
+        #endif
+        return .live()
     }
 
     /// The one settings store; the controller and every view share it.
@@ -168,7 +179,12 @@ final class AppModel: ObservableObject {
     private func controllerStateChanged(_ state: SessionController.State) {
         Log.session.info("state \(LiveStatus(state).logName, privacy: .public)")
         switch state {
-        case .pending(let s), .recording(let s): library.liveSessionID = s.id
+        case .pending(let s), .recording(let s):
+            // The new session folder exists now: list it ("Recording") in the menu and the Library.
+            if library.liveSessionID != s.id {
+                library.liveSessionID = s.id
+                Task { await library.reload() }
+            }
         default:
             if library.liveSessionID != nil {
                 library.liveSessionID = nil
