@@ -1,0 +1,148 @@
+# Release on a version tag (docs/ARCHITECTURE.md §9, docs/SIGNING.md).
+#
+#   git tag -a v1.2.0 -m "CallTap 1.2.0" && git push origin v1.2.0
+#
+# Secrets (created by the author, never by CI; see docs/SIGNING.md):
+#   CALLTAP_CERT_P12_B64       base64 of the "calltap Release" .p12 (openssl pkcs12 -export -legacy)
+#   CALLTAP_CERT_P12_PASSWORD  its export password
+#   SPARKLE_ED_PRIVATE_KEY     Sparkle EdDSA private key (generate_keys -x)
+#   HOMEBREW_TAP_TOKEN         fine-grained token with contents:write on tinkpa/homebrew-tap
+# Variables:
+#   SPARKLE_PUBLIC_ED_KEY      the matching public key, written into Info.plist
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # GitHub release + the gh-pages appcast
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # CFBundleVersion = commit count; release notes need the previous tag
+
+      - name: Version from tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){0,2}(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "tag $GITHUB_REF_NAME is not v<x.y.z>" >&2; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "CERT_SHA1=$(Packaging/signing-identity.sh sha1)" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: swift test
+
+      # Recipe from docs/research/PHASE1.md R4.6: an absolute keychain path in
+      # RUNNER_TEMP, set-key-partition-list so codesign never waits on a UI
+      # prompt, --keychain instead of touching the search list. The .p12 must
+      # be exported with `openssl pkcs12 -export -legacy`: OpenSSL 3's default
+      # algorithms make `security import` fail with -26276.
+      - name: Import signing certificate
+        env:
+          CERT_P12_B64: ${{ secrets.CALLTAP_CERT_P12_B64 }}
+          CERT_P12_PASSWORD: ${{ secrets.CALLTAP_CERT_P12_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$CERT_P12_B64" | base64 --decode > "$RUNNER_TEMP/release.p12"
+          security import "$RUNNER_TEMP/release.p12" -k "$keychain" -P "$CERT_P12_PASSWORD" \
+            -T /usr/bin/codesign -f pkcs12
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$keychain_password" "$keychain" > /dev/null
+          # The cert is self-signed, so find-identity calls it untrusted; that
+          # is expected and codesign still signs. Check it is the right cert.
+          if ! security find-certificate -a -Z "$keychain" | grep -q "SHA-1 hash: $CERT_SHA1"; then
+            echo "the imported certificate is not $CERT_SHA1 from docs/SIGNING.md" >&2; exit 1
+          fi
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Build and sign CallTap.app
+        env:
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          if [[ -z "$SPARKLE_PUBLIC_ED_KEY" ]]; then
+            echo "repository variable SPARKLE_PUBLIC_ED_KEY is not set" >&2; exit 1
+          fi
+          Packaging/build-app.sh --universal --version "$VERSION" \
+            --sign "$CERT_SHA1" --keychain "$KEYCHAIN"
+
+      - name: Verify the designated requirement
+        run: Packaging/signing-identity.sh verify build/CallTap.app
+
+      - name: DMG
+        run: Packaging/make-dmg.sh --sign "$CERT_SHA1" --keychain "$KEYCHAIN"
+
+      - name: Release notes
+        run: Packaging/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "build/CallTap-$VERSION.dmg" \
+            --title "CallTap $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+            --verify-tag "${prerelease[@]}"
+
+      # The appcast lives on the gh-pages branch, served by GitHub Pages at
+      # the SUFeedURL in App/Info.plist. Pre-releases stay out of the feed.
+      - name: Update Sparkle appcast
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          site="$RUNNER_TEMP/site"
+          if git ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+            git fetch --depth 1 origin gh-pages
+            git worktree add "$site" FETCH_HEAD
+            git -C "$site" switch -c gh-pages
+          else
+            git worktree add --orphan -b gh-pages "$site"
+          fi
+          Packaging/make-appcast.sh --dmg "build/CallTap-$VERSION.dmg" \
+            --feed-dir "$site" --notes "$RUNNER_TEMP/notes.md"
+          touch "$site/.nojekyll"
+          git -C "$site" add appcast.xml .nojekyll
+          git -C "$site" -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "appcast: CallTap $VERSION"
+          git -C "$site" push origin gh-pages
+
+      - name: Bump Homebrew tap
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set; the cask was not bumped"; exit 0
+          fi
+          tap="$RUNNER_TEMP/homebrew-tap"
+          git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/tinkpa/homebrew-tap.git" "$tap"
+          mkdir -p "$tap/Casks"
+          Packaging/homebrew/render-cask.sh "$VERSION" "build/CallTap-$VERSION.dmg" > "$tap/Casks/calltap.rb"
+          ruby -c "$tap/Casks/calltap.rb"
+          git -C "$tap" add Casks/calltap.rb
+          git -C "$tap" -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "calltap $VERSION"
+          git -C "$tap" push
+
+      - name: Remove signing keychain
+        if: always()
+        run: |
+          if [[ -n "${KEYCHAIN:-}" ]]; then security delete-keychain "$KEYCHAIN" || true; fi
+          # The decoded .p12 sits in RUNNER_TEMP, which the runner wipes after the job.

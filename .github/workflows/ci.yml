@@ -4,6 +4,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: macos-26
@@ -13,5 +20,36 @@ jobs:
         run: swift --version
       - name: Build
         run: swift build
+      # Tests that need real audio devices check the CI variable and skip.
       - name: Test
         run: swift test
+
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # CFBundleVersion is the commit count
+      - name: Build CallTap.app (universal, ad-hoc signed)
+        run: Packaging/build-app.sh --universal
+      - name: Smoke-test the embedded helper
+        run: build/CallTap.app/Contents/Helpers/calltap catalog
+      - name: DMG
+        run: Packaging/make-dmg.sh --no-layout
+
+  lint:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Property lists
+        run: plutil -lint App/Info.plist Packaging/entitlements.plist
+      - name: Shell scripts parse
+        run: for f in Packaging/*.sh Packaging/homebrew/*.sh; do zsh -n "$f"; done
+      - name: Cask template parses
+        run: ruby -c Packaging/homebrew/calltap.rb
+      - name: No personal paths
+        run: |
+          if git grep -nE '/Users/[a-z]' -- ':!calltap.swift' ':!calltap_dash.py' ':!*calltap-dash.plist'; then
+            echo "absolute home paths found; use ~ or a placeholder" >&2
+            exit 1
+          fi
