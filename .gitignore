@@ -1,7 +1,14 @@
 # 编译产物(由 calltap.swift 用 swiftc 现编)
-calltap
+/calltap
 *.bak.*
 __pycache__/
 *.pyc
 .DS_Store
 calltap.prev
+
+# SwiftPM / Xcode
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/

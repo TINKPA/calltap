@@ -1,0 +1,243 @@
+{
+  "schema": 1,
+  "apps": [
+    {
+      "id": "facetime",
+      "name": "FaceTime",
+      "kind": "app",
+      "bundleIDs": [
+        "com.apple.avconferenced"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false,
+      "note": "Also carries iPhone calls answered on the Mac (Continuity); labelled Phone when com.apple.mobilephone runs"
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "kind": "meeting",
+      "bundleIDs": [
+        "us.zoom.xos",
+        "us.zoom.caphost"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "teams",
+      "name": "Microsoft Teams",
+      "kind": "meeting",
+      "bundleIDs": [
+        "com.microsoft.teams2",
+        "com.microsoft.teams"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "webex",
+      "name": "Webex",
+      "kind": "meeting",
+      "bundleIDs": [
+        "Cisco-Systems.Spark"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "tencent-meeting",
+      "name": "Tencent Meeting",
+      "kind": "meeting",
+      "bundleIDs": [
+        "com.tencent.meeting"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "skype",
+      "name": "Skype",
+      "kind": "meeting",
+      "bundleIDs": [
+        "com.skype.skype"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "wechat",
+      "name": "WeChat",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.tencent.xinWeChat"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false,
+      "note": "Voice input and hold-to-talk use the mic; output is required to start"
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "kind": "chat",
+      "bundleIDs": [
+        "net.whatsapp.WhatsApp",
+        "desktop.WhatsApp"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram",
+      "kind": "chat",
+      "bundleIDs": [
+        "ru.keepcoder.Telegram",
+        "org.telegram.desktop"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.hnc.Discord"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "feishu",
+      "name": "Feishu / Lark",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.bytedance.feishu",
+        "com.electron.lark"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "dingtalk",
+      "name": "DingTalk",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.alibaba.DingTalkMac"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.tinyspeck.slackmacgap"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "chrome",
+      "name": "Google Chrome",
+      "kind": "browser",
+      "bundleIDs": [
+        "com.google.Chrome"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "chromiumChildren",
+      "verified": false
+    },
+    {
+      "id": "edge",
+      "name": "Microsoft Edge",
+      "kind": "browser",
+      "bundleIDs": [
+        "com.microsoft.edgemac"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "chromiumChildren",
+      "verified": false
+    },
+    {
+      "id": "arc",
+      "name": "Arc",
+      "kind": "browser",
+      "bundleIDs": [
+        "company.thebrowser.Browser"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "chromiumChildren",
+      "verified": false
+    },
+    {
+      "id": "brave",
+      "name": "Brave",
+      "kind": "browser",
+      "bundleIDs": [
+        "com.brave.Browser"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "chromiumChildren",
+      "verified": false
+    },
+    {
+      "id": "safari",
+      "name": "Safari",
+      "kind": "browser",
+      "bundleIDs": [
+        "com.apple.Safari"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "safariWebKitGPU",
+      "verified": false,
+      "note": "Audio runs in com.apple.WebKit.GPU; never list webkit.gpu as infra"
+    },
+    {
+      "id": "firefox",
+      "name": "Firefox",
+      "kind": "browser",
+      "bundleIDs": [
+        "org.mozilla.firefox"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "firefoxChildren",
+      "verified": false
+    }
+  ],
+  "infra": [
+    "mediaremoted",
+    "audiomxd",
+    "systemsoundserverd",
+    "controlcenter",
+    "powerchime",
+    "coreaudiod",
+    "cloudpaird",
+    "universalaccessd",
+    "continuitycaptureagent",
+    "mediaanalysisd",
+    "corespeech",
+    "assistantd",
+    "siri",
+    "telephonyutilities",
+    "notificationcenter",
+    "heard",
+    "mobilesms",
+    "quicklook",
+    "callservicesd"
+  ]
+}
