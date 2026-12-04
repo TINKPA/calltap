@@ -768,6 +768,23 @@ Phase 0 deviations from the §5 sketches (the code is now the contract):
 
 ---
 
+### Behaviour settled during review (Phase 4)
+
+- A browser meeting hint (WebRTC assertion or a meeting tab) only shortens the
+  start wait to 1.5 s; the browser must still be using the mic itself.
+- A manual recording of an idle app is not stopped by the 6 s idle rule until
+  that app has been active once or quits.
+- Recordings the user started (Record…) or kept (Keep) are exempt from
+  `minKeepSeconds`.
+- Quitting the app mid-call stops the session cleanly
+  (`SessionController.stopAndWait()` from `applicationShouldTerminate`);
+  crash recovery remains for real crashes.
+- Detection starts only after onboarding's consent step on first run.
+- Manifest decoding fills defaults for missing keys; diagnostics export
+  redacts titles, tags and hook stderr.
+
+---
+
 ## 14. Open items that need a person or a real call
 
 Decisions for the author:

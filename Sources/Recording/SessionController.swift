@@ -198,10 +198,21 @@ public final class SessionController: ObservableObject {
         }
     }
 
+    /// Stops a live recording and waits until both files are closed and the
+    /// manifest is written. The app calls this before it quits, so quitting
+    /// mid-call keeps a complete recording instead of relying on crash recovery.
+    public func stopAndWait() async {
+        guard let session = live?.session.id else { return }
+        await serialized {
+            await self.finish(reason: StopReason.user.rawValue, discard: false, quietApp: false, onlySession: session)
+        }
+    }
+
     /// The user confirmed in Ask mode.
     public func keep() {
         guard case .pending(let session) = state, live?.session.id == session.id else { return }
         live?.askDeadline = nil
+        live?.userChose = true
         state = .recording(session)
     }
 
@@ -389,6 +400,7 @@ public final class SessionController: ObservableObject {
         let session = Session(id: folder.id, target: target, startedAt: startedAt, folder: folder.url)
         var newLive = LiveSession(session: session, remote: remote, mic: mic, startedMono: clock.now,
                                   healthFlags: flags)
+        newLive.userChose = trigger == "manual"
         newLive.streamTasks = observe(remote, track: .remote, session: session.id)
             + (mic.map { observe($0, track: .mic, session: session.id) } ?? [])
         let interval = levelInterval
@@ -434,7 +446,8 @@ public final class SessionController: ObservableObject {
         }.value
 
         let length = clock.now - ending.startedMono
-        let tooShort = !discard && length < settings.value.minKeepSeconds
+        // A recording the user started or explicitly kept is never trashed for length.
+        let tooShort = !discard && !ending.userChose && length < settings.value.minKeepSeconds
         let stopReason = tooShort ? StopReason.tooShort.rawValue : reason
         let tracks = [TrackEntry(remoteStats, name: .remote, file: TrackFile.remote, fallbackDuration: length)]
             + (micStats.map { [TrackEntry($0, name: .mic, file: TrackFile.mic, fallbackDuration: length)] } ?? [])
@@ -694,6 +707,8 @@ private struct LiveSession {
     /// `Clock` time at start; the length check and detector use it.
     let startedMono: TimeInterval
     var healthFlags: Set<String>
+    /// The user started it (Record…) or pressed Keep: exempt from the minimum length.
+    var userChose = false
     var remoteEverHadSound = false
     var lastRemoteSoundAt: TimeInterval?
     var suspectNoPermission = false

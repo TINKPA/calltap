@@ -150,6 +150,28 @@ final class Harness {
         #expect(!(await h.queue.isPaused))
     }
 
+    /// A recording the user kept is never trashed for being short.
+    @Test func keptShortCallIsKept() async throws {
+        let h = try await Harness(mode: .ask)
+        await h.start()
+        h.controller.keep()
+        await h.tick(7, [.stopRecording(reason: .callEnded)], processes: [])
+        await h.queue.waitUntilIdle()
+        #expect(try await h.manifests().count == 1)
+    }
+
+    /// Quitting mid-call: stopAndWait closes the session before returning.
+    @Test func stopAndWaitFinishesTheSession() async throws {
+        let h = try await Harness(mode: .auto)
+        await h.start()
+        await h.tick(30)
+        await h.controller.stopAndWait()
+        #expect(h.controller.state != .finishing)
+        let m = try #require(try await h.manifests().first)
+        #expect(m.endedAt != nil)
+        #expect(m.detection.stopReason == "user")
+    }
+
     @Test func minimumLengthComesFromSettings() async throws {
         let h = try await Harness(mode: .auto)
         h.settings.value.minKeepSeconds = 5
