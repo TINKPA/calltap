@@ -41,17 +41,20 @@ public enum TranscriptionError: Error, Sendable, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .requiresNewerOS(let version):
-            "This transcription engine needs macOS \(version) or later."
+            String(localized: "This transcription engine needs macOS \(version) or later.", bundle: .module)
         case .unsupportedLocale(let id):
-            "On-device transcription does not support \(LocaleCatalog.displayName(for: id)) on this Mac."
+            String(localized: "On-device transcription does not support \(LocaleCatalog.displayName(for: id)) on this Mac.",
+                   bundle: .module)
         case .modelNotInstalled(let id):
-            "The speech model for \(LocaleCatalog.displayName(for: id)) is not installed. Download it in Settings › Transcription."
+            String(localized: "The speech model for \(LocaleCatalog.displayName(for: id)) is not installed. Download it in Settings › Transcription.",
+                   bundle: .module)
         case .notAuthorized:
-            "Speech recognition is turned off for calltap in System Settings › Privacy & Security › Speech Recognition."
+            String(localized: "Speech recognition is turned off for CallTap in System Settings › Privacy & Security › Speech Recognition.",
+                   bundle: .module)
         case .unreadableAudio(let detail):
-            "The recording could not be read: \(detail)"
+            String(localized: "The recording could not be read: \(detail)", bundle: .module)
         case .recognitionFailed(let detail):
-            "Speech recognition failed: \(detail)"
+            String(localized: "Speech recognition failed: \(detail)", bundle: .module)
         }
     }
 }

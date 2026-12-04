@@ -29,7 +29,7 @@ public actor SessionStore {
         case external
     }
 
-    public let root: URL
+    public nonisolated let root: URL
     /// How this store discards folders and files; `Compressor` uses it too.
     public nonisolated let trasher: Trasher
     private var folders: [UUID: URL] = [:]

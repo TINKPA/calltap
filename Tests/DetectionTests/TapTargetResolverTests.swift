@@ -2,7 +2,6 @@ import CallTapCore
 import CoreAudio
 import Detection
 import Foundation
-import Recording
 import Testing
 
 @Suite struct TapTargetResolverTests {
@@ -56,5 +55,26 @@ import Testing
     @Test func quietAppsAreNotRecordable() {
         let processes = [process(1, pid: 10, "us.zoom.xos")]
         #expect(TapTargetResolver.activeTargets(in: AudioSnapshot(time: 0, processes: processes), catalog: catalog).isEmpty)
+    }
+
+    @Test func aPinnedMainPIDPicksThatBrowserInstance() throws {
+        let processes = [process(1, pid: 900, "com.google.Chrome"),
+                         process(2, pid: 901, parent: 900, "com.google.Chrome.helper", out: true),
+                         process(3, pid: 950, "com.google.Chrome"),
+                         process(4, pid: 951, parent: 950, "com.google.Chrome.helper", mic: true, out: true)]
+        let chrome = try entry("chrome")
+        #expect(TapTargetResolver.members(of: chrome, in: processes).map(\.objectID) == [1, 2])
+        #expect(TapTargetResolver.members(of: chrome, mainPID: 950, in: processes).map(\.objectID) == [3, 4])
+    }
+
+    @Test func currentObjectIDsFollowARestartAndFallBackWhenTheAppIsGone() {
+        let target = CallTarget(catalogID: "zoom", appName: "Zoom", bundleID: "us.zoom.xos", kind: .meeting,
+                                pid: 500, objectIDs: [42])
+        let restarted = [process(43, pid: 501, "us.zoom.xos", mic: true, out: true)]
+        #expect(TapTargetResolver.currentObjectIDs(for: target, catalog: catalog, processes: { restarted }) == [43])
+        #expect(TapTargetResolver.currentObjectIDs(for: target, catalog: catalog, processes: { [] }) == [42])
+        struct Unreadable: Error {}
+        #expect(TapTargetResolver.currentObjectIDs(for: target, catalog: catalog,
+                                                   processes: { throw Unreadable() }) == [42])
     }
 }

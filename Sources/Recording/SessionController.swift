@@ -53,9 +53,17 @@ public final class SessionController: ObservableObject {
     @Published public var showSystemAudioAlert: Bool = false
     /// Last error the user should see (could not start a recording, etc.).
     @Published public var lastError: String? = nil
+    /// Bundle ID of a browser whose tabs could tell a meeting from a video,
+    /// once the user allows Automation for it (§6.2 hint 2). The app may ask
+    /// with `AudioProcessMonitor.requestAutomationPermission(for:)`, then sets
+    /// this back to nil. Raised at most once per browser per launch, and only
+    /// while Settings › Browsers has Apple Events hints on.
+    @Published public var automationConsentNeeded: String? = nil
 
     public let settings: SettingsStore
-    public let store: SessionStore
+    /// The library. Replaced when Settings › General picks another folder,
+    /// as soon as no call is being recorded; the queue follows.
+    @Published public private(set) var store: SessionStore
     public let queue: PostProcessingQueue
 
     private let source: any SnapshotSource
@@ -82,7 +90,17 @@ public final class SessionController: ObservableObject {
     /// Serializes start/stop work so a stop never overlaps a start.
     private var chain: Task<Void, Never>?
     private var settingsObserver: AnyCancellable?
+    /// The library folder Settings named last; only a change to it moves the
+    /// library (the store a caller passes in may live elsewhere, e.g. in tests).
+    private var libraryPath: String
+    /// A library folder chosen while a call was being recorded; used once it ends.
+    private var pendingLibraryRoot: URL?
+    /// Snapshots and levels of the last minutes, for "Save detection trace".
+    private var trace = DetectionTraceBuffer()
+    private let levelInterval: Duration
 
+    /// - Parameter catalog: the bundled catalog; the user's apps and "Never"
+    ///   entries from Settings are merged in here, and again whenever they change.
     public convenience init(settings: SettingsStore, store: SessionStore, catalog: AppCatalog,
                             monitor: AudioProcessMonitor, queue: PostProcessingQueue) {
         self.init(settings: settings, store: store, catalog: catalog, source: monitor,
@@ -92,7 +110,8 @@ public final class SessionController: ObservableObject {
 
     init(settings: SettingsStore, store: SessionStore, catalog: AppCatalog, source: any SnapshotSource,
          recorders: any TrackRecorderMaking, queue: PostProcessingQueue, clock: any Clock,
-         hostTime: @escaping @Sendable () -> UInt64, makeDetector: @escaping DetectorFactory) {
+         hostTime: @escaping @Sendable () -> UInt64, makeDetector: @escaping DetectorFactory,
+         levelInterval: Duration = .seconds(1)) {
         self.settings = settings
         self.store = store
         self.queue = queue
@@ -101,11 +120,18 @@ public final class SessionController: ObservableObject {
         self.makeDetector = makeDetector
         self.clock = clock
         self.hostTime = hostTime
+        self.levelInterval = levelInterval
+        self.libraryPath = settings.value.libraryPath
         self.baseCatalog = catalog
         let inputs = DetectorInputs(settings.value)
         self.detectorInputs = inputs
         self.catalog = inputs.catalog(from: catalog)
         self.detector = makeDetector(self.catalog, inputs.tuning)
+        source.catalog = self.catalog
+        source.hintSources = settings.value.hintSources
+        source.onAutomationConsentNeeded = { [weak self] bundleID in
+            Task { @MainActor in self?.automationConsentNeeded = bundleID }
+        }
         settingsObserver = settings.$value.sink { [weak self] value in
             MainActor.assumeIsolated { self?.settingsChanged(value) }
         }
@@ -122,7 +148,7 @@ public final class SessionController: ObservableObject {
                 try source.start()
             } catch {
                 listening = false
-                lastError = String(localized: "Call detection could not start: \(error.localizedDescription)")
+                lastError = String(localized: "Call detection could not start: \(error.localizedDescription)", bundle: .module)
                 Log.session.error("monitor start failed: \(String(describing: error), privacy: .public)")
                 return
             }
@@ -197,11 +223,29 @@ public final class SessionController: ObservableObject {
         }
     }
 
-    /// Apps that could be recorded right now (menu "Record…" submenu): catalog
-    /// apps that are outputting or using the mic in the latest snapshot.
+    /// Apps that could be recorded right now (menu "Record…" submenu): every
+    /// running catalog app with an audio object in the latest snapshot, idle
+    /// or not (the user decides).
     public func recordableApps() -> [CallTarget] {
-        guard let snapshot = latestSnapshot ?? (try? source.snapshotNow()) else { return [] }
-        return TapTargetResolver.activeTargets(in: snapshot, catalog: catalog)
+        guard let processes = latestSnapshot?.processes ?? (try? source.processesNow()) else { return [] }
+        let me = getpid()
+        return catalog.recordableTargets(in: processes.filter { $0.pid != me })
+    }
+
+    /// Writes the last minutes of detection input (snapshots and once-a-second
+    /// levels) as a JSONL trace, the format `calltap detect --replay` reads, so
+    /// a wrong start or stop can be reproduced from a bug report.
+    public func saveDetectionTrace(to url: URL) throws {
+        try trace.write(to: url)
+    }
+
+    /// Turns prototype recordings in `folder` into library sessions in place
+    /// (`LegacyImporter`, §12), naming apps from the catalog. Never moves audio.
+    /// `dryRun` reports what would be imported without writing anything.
+    public func importLegacy(from folder: URL, dryRun: Bool = false) async throws -> LegacyImporter.Report {
+        let catalog = baseCatalog.merged(userApps: detectorInputs.userApps, denied: [])
+        return try await LegacyImporter.importFolders(in: folder, resolveApp: { LegacyApps.identity(for: $0, in: catalog) },
+                                                      dryRun: dryRun)
     }
 
     // MARK: - Detection loop
@@ -214,8 +258,10 @@ public final class SessionController: ObservableObject {
         updateQuietApps(active: active, now: now)
         clearStaleDetection(active: active, now: now)
 
+        let seen = applyHintToggles(snapshot)
+        trace.record(seen)
         if listening || live != nil {
-            let actions = detector.step(applyHintToggles(snapshot), recording: live?.detectorState)
+            let actions = detector.step(seen, recording: live?.detectorState)
             for action in actions { await apply(action) }
         }
         autoKeepIfDue()
@@ -298,7 +344,7 @@ public final class SessionController: ObservableObject {
                                             detection: DetectionInfo(mode: mode, trigger: trigger),
                                             startedAt: startedAt)
         } catch {
-            report(String(localized: "Could not create the session folder: \(error.localizedDescription)"), error)
+            report(String(localized: "Could not create the session folder: \(error.localizedDescription)", bundle: .module), error)
             return
         }
 
@@ -309,7 +355,7 @@ public final class SessionController: ObservableObject {
                                               url: folder.url.appendingPathComponent(TrackFile.remote),
                                               t0: t0)
         } catch {
-            report(String(localized: "Could not record \(target.appName): \(error.localizedDescription)"), error)
+            report(String(localized: "Could not record \(target.appName): \(error.localizedDescription)", bundle: .module), error)
             try? await store.trash(folder.id)
             return
         }
@@ -322,7 +368,7 @@ public final class SessionController: ObservableObject {
         } catch {
             mic = nil
             flags.insert(HealthFlag.micUnavailable)
-            report(String(localized: "Recording only the other side: the microphone could not be opened (\(error.localizedDescription))."), error)
+            report(String(localized: "Recording only the other side: the microphone could not be opened (\(error.localizedDescription)).", bundle: .module), error)
         }
         // Name the files in the manifest now, so a crash leaves a session that points at its audio.
         let named = tracks
@@ -334,6 +380,14 @@ public final class SessionController: ObservableObject {
                                   healthFlags: flags)
         newLive.streamTasks = observe(remote, track: .remote, session: session.id)
             + (mic.map { observe($0, track: .mic, session: session.id) } ?? [])
+        let interval = levelInterval
+        newLive.streamTasks.append(Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                self.levelTick(session: session.id)
+            }
+        })
         if mode == .ask {
             newLive.askDeadline = clock.now + Self.askTimeout
             newLive.streamTasks.append(Task { [weak self] in
@@ -381,12 +435,12 @@ public final class SessionController: ObservableObject {
                 m.detection.healthFlags = flags
             }
         } catch {
-            report(String(localized: "Could not save the session: \(error.localizedDescription)"), error)
+            report(String(localized: "Could not save the session: \(error.localizedDescription)", bundle: .module), error)
         }
 
         if discard || tooShort {
             do { try await store.trash(id) } catch {
-                report(String(localized: "Could not move the recording to the Trash: \(error.localizedDescription)"), error)
+                report(String(localized: "Could not move the recording to the Trash: \(error.localizedDescription)", bundle: .module), error)
             }
         } else {
             await queue.enqueue(id)
@@ -398,6 +452,7 @@ public final class SessionController: ObservableObject {
         micLevel = -120
         healthWarning = nil
         state = listening ? .listening : .idle
+        await applyPendingLibrary()
         Log.session.info("session ended: \(stopReason, privacy: .public)\(discard || tooShort ? " (trashed)" : "", privacy: .public)")
     }
 
@@ -406,20 +461,17 @@ public final class SessionController: ObservableObject {
         keep()
     }
 
-    /// Re-reads the target's objects on every remote rebuild (§5.2).
+    /// Re-reads the target's objects from the live process list on every
+    /// remote rebuild (§5.2), with the same tap rule detection used.
     private func tapTargets(for target: CallTarget) -> TapTargets {
+        let catalog = self.catalog
         let entry = catalog.apps.first { $0.id == target.catalogID }
         let source = self.source
-        let fallback = target.objectIDs
-        let mainPID = target.pid
         return TapTargets(
             objectIDs: target.objectIDs,
             bundleIDs: entry?.tapRule == .bundle ? entry?.bundleIDs ?? [] : [],
             resolve: {
-                guard let entry, let snapshot = try? source.snapshotNow() else { return fallback }
-                let ids = TapTargetResolver.members(of: entry, mainPID: mainPID, in: snapshot.processes)
-                    .map(\.objectID)
-                return ids.isEmpty ? fallback : ids
+                TapTargetResolver.currentObjectIDs(for: target, catalog: catalog, processes: source.processesNow)
             })
     }
 
@@ -440,7 +492,6 @@ public final class SessionController: ObservableObject {
     /// Internal so tests can push levels without a real track.
     func levelArrived(_ db: Double, track: TrackEntry.Name, session: UUID) {
         guard live?.session.id == session else { return }
-        let now = clock.now
         switch track {
         case .mic:
             micLevel = db
@@ -448,10 +499,19 @@ public final class SessionController: ObservableObject {
             remoteLevel = db
             if db > detectorInputs.tuning.soundDB {
                 live?.remoteEverHadSound = true
-                live?.lastRemoteSoundAt = now
+                live?.lastRemoteSoundAt = clock.now
             }
-            detector.observeLevels(remoteDB: db, micDB: micLevel, health: live?.remoteHealth ?? .ok, at: now)
         }
+    }
+
+    /// Once a second while recording: hands the latest levels to the detector
+    /// (its silence rules need a steady beat even when a track stops
+    /// delivering) and to the detection trace. Internal so tests can drive it.
+    func levelTick(session: UUID) {
+        guard let live, live.session.id == session else { return }
+        let sample = LevelSample(time: clock.now, remoteDB: remoteLevel, micDB: micLevel, health: live.remoteHealth)
+        detector.observeLevels(remoteDB: sample.remoteDB, micDB: sample.micDB, health: sample.health, at: sample.time)
+        trace.record(sample)
     }
 
     /// Internal so tests can push health events without a real track.
@@ -483,12 +543,38 @@ public final class SessionController: ObservableObject {
     // MARK: - Settings
 
     private func settingsChanged(_ value: CallTapSettings) {
+        if source.hintSources != value.hintSources { source.hintSources = value.hintSources }
+        if value.libraryPath != libraryPath {
+            libraryPath = value.libraryPath
+            libraryFolderChanged(to: value.libraryURL)
+        }
         let inputs = DetectorInputs(value)
         guard inputs != detectorInputs else { return }
         detectorInputs = inputs
         catalog = inputs.catalog(from: baseCatalog)
+        source.catalog = catalog
         detector = makeDetector(catalog, inputs.tuning)
         Log.detection.info("detector rebuilt for new settings")
+    }
+
+    // MARK: - Library folder
+
+    /// A new folder takes effect at once when no call is being recorded,
+    /// otherwise when the call ends; the session in progress stays where it started.
+    private func libraryFolderChanged(to root: URL) {
+        pendingLibraryRoot = root
+        serialize { await self.applyPendingLibrary() }
+    }
+
+    private func applyPendingLibrary() async {
+        guard live == nil, let root = pendingLibraryRoot else { return }
+        pendingLibraryRoot = nil
+        guard root.standardizedFileURL != store.root.standardizedFileURL else { return }
+        let newStore = SessionStore(root: root, trasher: store.trasher)
+        store = newStore
+        await queue.setStore(newStore)
+        Log.library.info("library folder is now \(root.path, privacy: .private)")
+        if recoveredInterrupted { await recoverInterruptedSessions() }
     }
 
     // MARK: - Recovery
@@ -560,12 +646,13 @@ enum TrackFile {
     static let mic = "mic.caf"
 }
 
-/// Values written to `DetectionInfo.healthFlags`.
+/// Values written to `DetectionInfo.healthFlags` by recording. Library adds
+/// `emptyTrack.<track>` on legacy import; compression refusals go in
+/// `TrackEntry.compressionError`, not here.
 enum HealthFlag {
     static let suspectNoPermission = "suspectNoPermission"
     static let micUnavailable = "micUnavailable"
     static let interrupted = "interrupted"
-    static let compressionFailed = "compressionFailed"
 }
 
 /// The parts of Settings the detector is built from; a change rebuilds it.
@@ -616,10 +703,13 @@ private struct LiveSession {
     }
 }
 
-private extension TrackEntry {
-    init(_ stats: TrackStats, name: Name, file: String, fallbackDuration: Double) {
+extension TrackEntry {
+    /// The manifest entry for a finished CAF track. Several input devices
+    /// (the mic switched mid-call) are listed in order, joined by " → ".
+    public init(_ stats: TrackStats, name: Name, file: String, fallbackDuration: Double) {
         self.init(name: name, file: file, duration: stats.duration > 0 ? stats.duration : fallbackDuration,
-                  peakDB: stats.peakDB, codec: .caf, filledSilenceSeconds: stats.filledSilenceSeconds,
-                  rebuilds: stats.rebuilds)
+                  peakDB: stats.peakDB, codec: .caf,
+                  inputDevice: stats.inputDevices.isEmpty ? nil : stats.inputDevices.joined(separator: " → "),
+                  filledSilenceSeconds: stats.filledSilenceSeconds, rebuilds: stats.rebuilds)
     }
 }

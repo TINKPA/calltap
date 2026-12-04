@@ -1,3 +1,4 @@
+import AudioCapture
 import CallTapCore
 import Detection
 import Foundation
@@ -42,15 +43,15 @@ final class Harness {
         queue = PostProcessingQueue(
             store: store, stateFile: root.appendingPathComponent("queue.json"),
             options: { ProcessingOptions(locale: Locale(identifier: "en-US"), summaryEnabled: false) },
-            engines: ProcessingEngines(compress: { track, _ in track }, transcriber: { _ in nil },
+            engines: ProcessingEngines(compress: { _, _, _ in Compressor.SessionResult() }, transcriber: { _ in nil },
                                        summarizer: FakeSummarizer(log: WorkLog(), title: Locked("")),
-                                       summarizerID: "fake", runHook: { _, _, _ in throw FakeError("no hook") },
-                                       settleSeconds: 0))
+                                       summarizerID: "fake", runHook: { _, _, _ in throw FakeError("no hook") }))
         settings.value.startMode = mode
         let host = self.host
         controller = SessionController(settings: settings, store: store, catalog: try AppCatalog.bundled(),
                                        source: source, recorders: recorders, queue: queue, clock: clock,
-                                       hostTime: { host.value }, makeDetector: script.factory)
+                                       hostTime: { host.value }, makeDetector: script.factory,
+                                       levelInterval: .seconds(3600))
         controller.startListening()
         await controller.settle()
     }
@@ -266,7 +267,14 @@ final class Harness {
         h.controller.levelArrived(-30, track: .remote, session: session.id)
         #expect(h.controller.micLevel == -40)
         #expect(h.controller.remoteLevel == -30)
+        #expect(h.script.levels.value.isEmpty, "the detector gets levels on the once-a-second beat")
+        h.controller.levelTick(session: session.id)
         #expect(h.script.levels.value == [-30])
+        // A silent remote track still gets its beat.
+        h.controller.levelTick(session: session.id)
+        #expect(h.script.levels.value == [-30, -30])
+        h.controller.levelTick(session: UUID())
+        #expect(h.script.levels.value.count == 2)
 
         await h.tick()
         let state = try #require(h.script.recordingStates.value.last ?? nil)
@@ -337,9 +345,11 @@ final class Harness {
                                             name: "Google Chrome Helper", isUsingMic: true, isOutputting: true)
         let music = AudioProcessInfo(objectID: 78, pid: 950, parentPID: 1, bundleID: "com.apple.Music",
                                      name: "Music", isUsingMic: false, isOutputting: true)
-        await h.tick(1, processes: [Harness.zoomInCall, chromeHelper, music])
+        let idleTeams = AudioProcessInfo(objectID: 79, pid: 960, parentPID: 1, bundleID: "com.microsoft.teams2",
+                                         name: "Microsoft Teams", isUsingMic: false, isOutputting: false)
+        await h.tick(1, processes: [Harness.zoomInCall, chromeHelper, music, idleTeams])
         let apps = h.controller.recordableApps()
-        #expect(Set(apps.map(\.catalogID)) == ["zoom", "chrome"])
+        #expect(Set(apps.map(\.catalogID)) == ["zoom", "chrome", "teams"], "idle catalog apps are offered too")
         let chrome = try #require(apps.first { $0.catalogID == "chrome" })
         #expect(chrome.pid == 900)
         #expect(chrome.objectIDs == [77])
@@ -367,6 +377,113 @@ final class Harness {
         #expect(m.endedAt != nil)
         #expect(m.detection.stopReason == "interrupted")
         #expect(m.detection.healthFlags.contains("interrupted"))
+    }
+
+    @Test func browserSettingsAndTheMergedCatalogReachTheMonitor() async throws {
+        let h = try await Harness(mode: .auto)
+        #expect(h.source.hintSources == BrowserHintSources(appleEvents: true, accessibility: false))
+        #expect(h.source.catalog.apps.contains { $0.id == "zoom" })
+        h.settings.value.browserAccessibilityHints = true
+        h.settings.value.browserAppleEventsHints = false
+        #expect(h.source.hintSources == BrowserHintSources(appleEvents: false, accessibility: true))
+        h.settings.value.deniedApps = ["zoom"]
+        h.settings.value.userApps = [AppCatalog.Entry(id: "user.example", name: "Example Phone", kind: .app,
+                                                      bundleIDs: ["com.example.phone"], micAloneStarts: false)]
+        #expect(!h.source.catalog.apps.contains { $0.id == "zoom" })
+        #expect(h.source.catalog.apps.contains { $0.id == "user.example" })
+    }
+
+    @Test func automationConsentRequestsReachTheUI() async throws {
+        let h = try await Harness(mode: .auto)
+        let ask = try #require(h.source.onAutomationConsentNeeded)
+        ask("com.google.Chrome")
+        for _ in 0..<50 where h.controller.automationConsentNeeded == nil { await Task.yield() }
+        #expect(h.controller.automationConsentNeeded == "com.google.Chrome")
+    }
+
+    @Test func detectionTraceHoldsSnapshotsAndLevelsAndReplays() async throws {
+        let h = try await Harness(mode: .auto)
+        await h.start()
+        let session = try #require(h.session)
+        h.controller.levelArrived(-25, track: .remote, session: session.id)
+        h.controller.levelTick(session: session.id)
+        await h.tick()
+        let url = h.root.appendingPathComponent("trace.jsonl")
+        try h.controller.saveDetectionTrace(to: url)
+        let entries = try DetectionTrace.read(url)
+        #expect(entries.count == 2)
+        #expect(entries.last?.levels.map(\.remoteDB) == [-25])
+        #expect(entries.allSatisfy { $0.snapshot.processes == [Harness.zoomInCall] })
+        // The real detector reads it back.
+        _ = DetectionTrace.replay(entries, catalog: try AppCatalog.bundled())
+    }
+
+    @Test func micInputDevicesGoInTheManifest() async throws {
+        let h = try await Harness(mode: .auto)
+        await h.start()
+        var stats = TrackStats(duration: 31, peakDB: -20)
+        stats.inputDevices = ["MacBook Pro Microphone", "AirPods Pro"]
+        h.recorders.mics.value[0].stats.value = stats
+        await h.tick(30, [.stopRecording(reason: .callEnded)], processes: [])
+        let m = try #require(try await h.manifests().first)
+        #expect(m.tracks.first { $0.name == .mic }?.inputDevice == "MacBook Pro Microphone → AirPods Pro")
+        #expect(m.tracks.first { $0.name == .remote }?.inputDevice == nil)
+    }
+
+    @Test func aNewLibraryFolderIsUsedAtOnceWhenIdle() async throws {
+        let h = try await Harness(mode: .auto)
+        let moved = h.root.appendingPathComponent("Moved Library", isDirectory: true)
+        h.settings.value.libraryPath = moved.path
+        await h.controller.settle()
+        #expect(h.controller.store.root.standardizedFileURL == moved.standardizedFileURL)
+        #expect(await h.queue.store.root.standardizedFileURL == moved.standardizedFileURL)
+        await h.start()
+        await h.tick(30, [.stopRecording(reason: .callEnded)], processes: [])
+        await h.queue.waitUntilIdle()
+        #expect(try await h.controller.store.all().count == 1)
+        #expect(try await h.store.all().isEmpty, "nothing lands in the old library")
+    }
+
+    @Test func aNewLibraryFolderWaitsForTheCallInProgress() async throws {
+        let h = try await Harness(mode: .auto)
+        await h.start()
+        let moved = h.root.appendingPathComponent("Moved Library", isDirectory: true)
+        h.settings.value.libraryPath = moved.path
+        await h.controller.settle()
+        #expect(h.controller.store.root == h.store.root, "not while recording")
+        await h.tick(30, [.stopRecording(reason: .callEnded)], processes: [])
+        await h.controller.settle()
+        #expect(h.controller.store.root.standardizedFileURL == moved.standardizedFileURL)
+        await h.queue.waitUntilIdle()
+        let m = try #require(try await h.store.all().first, "the call stays where it was recorded")
+        guard case .unavailable = m.transcript else { Issue.record("not processed: \(m.transcript)"); return }
+    }
+
+    @Test func legacyFoldersImportWithCatalogNames() async throws {
+        let h = try await Harness(mode: .auto)
+        let legacy = h.root.appendingPathComponent("Prototype", isDirectory: true)
+        let folder = legacy.appendingPathComponent("com.microsoft.teams2-2026-11-01T21-53-34Z", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let caf = folder.appendingPathComponent("remote.caf")
+        try Data(count: 4096).write(to: caf)   // header only: no audio to read
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: caf.path)
+
+        let dry = try await h.controller.importLegacy(from: legacy, dryRun: true)
+        #expect(dry.importedFolders == [folder.lastPathComponent])
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("session.json").path))
+        let report = try await h.controller.importLegacy(from: legacy)
+        #expect(report.imported == 1)
+        let m = try SessionManifest.decoder.decode(SessionManifest.self,
+                                                   from: Data(contentsOf: folder.appendingPathComponent("session.json")))
+        #expect(m.app == "Microsoft Teams")
+        #expect(m.bundleID == "com.microsoft.teams2")
+    }
+
+    @Test func legacyQueriesResolveByBundleIDIdOrName() throws {
+        let catalog = try AppCatalog.bundled()
+        #expect(LegacyApps.identity(for: "us.zoom.xos", in: catalog)?.name == "Zoom")
+        #expect(LegacyApps.identity(for: "teams", in: catalog)?.bundleID == "com.microsoft.teams2")
+        #expect(LegacyApps.identity(for: "avconferenced", in: catalog) == nil, "left to the importer's table")
     }
 
     @Test func monitorFailureIsReported() async throws {

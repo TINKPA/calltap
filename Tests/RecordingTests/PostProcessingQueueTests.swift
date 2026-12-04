@@ -15,6 +15,8 @@ final class QueueHarness: Sendable {
     let options = Locked(ProcessingOptions(locale: Locale(identifier: "en-US"), hookPath: "/usr/bin/true"))
     let transcriberAvailability = Locked<Availability?>(.ready)
     let failCompress = Locked(false)
+    /// Compress answers "not settled" for these sessions until the time given.
+    let unsettledUntil = Locked<[UUID: Date]>([:])
 
     var stateFile: URL { root.appendingPathComponent("support/queue.json") }
 
@@ -22,21 +24,38 @@ final class QueueHarness: Sendable {
         store = SessionStore(root: root.appendingPathComponent("Library"))
     }
 
-    func makeQueue() -> PostProcessingQueue {
+    func makeQueue(store: SessionStore? = nil) -> PostProcessingQueue {
         let log = log, title = summaryTitle, options = options
-        let availability = transcriberAvailability, failCompress = failCompress
+        let availability = transcriberAvailability, failCompress = failCompress, unsettled = unsettledUntil
         return PostProcessingQueue(
-            store: store, stateFile: stateFile, options: { options.value },
+            store: store ?? self.store, stateFile: stateFile, options: { options.value },
             engines: ProcessingEngines(
-                compress: { track, folder in
+                compress: { id, store, progress in
+                    let folder = try await store.folder(for: id).url
+                    if let until = unsettled.value[id], until > Date() {
+                        log.add("unsettled \(folder.lastPathComponent)")
+                        throw Compressor.Failure.notSettled(secondsLeft: until.timeIntervalSinceNow)
+                    }
                     log.add("compress \(folder.lastPathComponent)")
-                    if failCompress.value { throw FakeError("encoder refused") }
-                    let m4a = (track.file as NSString).deletingPathExtension + ".m4a"
-                    try Data("aac".utf8).write(to: folder.appendingPathComponent(m4a))
-                    var t = track
-                    t.file = m4a
-                    t.codec = .aac
-                    return t
+                    progress(0.5)
+                    // What Compressor.compressSession does to the manifest, without encoding.
+                    if failCompress.value {
+                        let failure = Compressor.Failure.encodingFailed("encoder refused")
+                        try await store.update(id) { m in
+                            for i in m.tracks.indices { m.tracks[i].compressionError = failure.description }
+                        }
+                        return Compressor.SessionResult(failed: [.remote: failure, .mic: failure])
+                    }
+                    for name in ["remote", "mic"] {
+                        try Data("aac".utf8).write(to: folder.appendingPathComponent("\(name).m4a"))
+                    }
+                    try await store.update(id) { m in
+                        for i in m.tracks.indices {
+                            m.tracks[i].file = m.tracks[i].name.rawValue + ".m4a"
+                            m.tracks[i].codec = .aac
+                        }
+                    }
+                    return Compressor.SessionResult(compressed: [.remote, .mic])
                 },
                 transcriber: { _ in availability.value.map { FakeTranscriber(log: log, availability: $0) } },
                 summarizer: FakeSummarizer(log: log, title: title),
@@ -44,12 +63,12 @@ final class QueueHarness: Sendable {
                 runHook: { exe, folder, manifest in
                     log.add("hook \(folder.lastPathComponent)")
                     return HookStatus(exitCode: 0, stderrTail: "", duration: 0.1, timedOut: false, ranAt: Date())
-                },
-                settleSeconds: 0))
+                }))
     }
 
     /// A finished two-track session, as the controller leaves it.
-    func session(_ app: String = "Calltap Test Call") async throws -> SessionFolder {
+    func session(_ app: String = "Calltap Test Call", in store: SessionStore? = nil) async throws -> SessionFolder {
+        let store = store ?? self.store
         let folder = try await store.create(app: app, bundleID: "us.zoom.xos",
                                             detection: DetectionInfo(mode: .auto, trigger: "output+mic"))
         for name in ["remote.caf", "mic.caf"] {
@@ -77,9 +96,9 @@ final class QueueHarness: Sendable {
         await queue.waitUntilIdle()
 
         let name = folder.url.lastPathComponent
-        #expect(h.log.entries.value == ["compress \(name)", "compress \(name)", "transcribe-remote \(name)",
+        #expect(h.log.entries.value == ["compress \(name)", "transcribe-remote \(name)",
                                         "transcribe-mic \(name)", "summarize", "hook \(name)"]
-                || h.log.entries.value == ["compress \(name)", "compress \(name)", "transcribe-mic \(name)",
+                || h.log.entries.value == ["compress \(name)", "transcribe-mic \(name)",
                                            "transcribe-remote \(name)", "summarize", "hook \(name)"])
         let m = try await h.manifest(folder.id)
         #expect(m.tracks.map(\.file) == ["remote.m4a", "mic.m4a"])
@@ -96,7 +115,10 @@ final class QueueHarness: Sendable {
         #expect(transcript.contains("**Me** [00:00:04] Hi!"))
         let summary = try String(contentsOf: folder.url.appendingPathComponent("summary.md"), encoding: .utf8)
         #expect(summary.hasPrefix("# Trip planning\n"))
-        #expect(summary.contains("- [ ] Call back"))
+        #expect(summary.contains("## Key points"))
+        #expect(summary.contains("## Action items\n\n- [ ] Call back"))
+        let json = try Data(contentsOf: folder.url.appendingPathComponent("transcript.json"))
+        #expect(try SessionManifest.decoder.decode(Transcript.self, from: json).lines.count == 3)
         #expect(await queue.pending().isEmpty)
         #expect(try String(contentsOf: h.stateFile, encoding: .utf8).contains("\"items\":[]"))
     }
@@ -254,11 +276,13 @@ final class QueueHarness: Sendable {
         await queue.waitUntilIdle()
         let m = try await h.manifest(a.id)
         #expect(m.tracks.map(\.file) == ["remote.caf", "mic.caf"])
-        #expect(m.detection.healthFlags == ["compressionFailed"])
+        #expect(m.tracks.allSatisfy { $0.compressionError == "encoding failed: encoder refused" })
+        #expect(m.detection.healthFlags.isEmpty)
         guard case .done = m.transcript else { Issue.record("\(m.transcript)"); return }
         try await Task.sleep(for: .milliseconds(50))
         listener.cancel()
         #expect(updates.value.contains { $0.step == .compress && $0.error?.contains("encoder refused") == true })
+        #expect(updates.value.contains { $0.step == .compress && $0.fraction == 0.5 })
         #expect(updates.value.contains { $0.step == .transcribe && $0.fraction != nil })
         #expect(updates.value.last?.finished == true)
     }
@@ -275,6 +299,79 @@ final class QueueHarness: Sendable {
         await queue.waitUntilIdle()
         #expect(await queue.pending().isEmpty)
         #expect(try await h.manifest(b.id).hook != nil)
+    }
+
+    @Test func aChineseCallGetsChineseSummaryHeadings() async throws {
+        let h = QueueHarness()
+        h.transcriberAvailability.value = nil
+        let a = try await h.session()
+        let queue = h.makeQueue()
+        await queue.enqueue(a.id)
+        await queue.waitUntilIdle()
+        // A finished Chinese transcript, as merge leaves it; then summarize again.
+        let transcript = Transcript(lines: [
+            Transcript.Line(speaker: .them, segment: Segment(start: 1, end: 3, text: "我们下周一上午十点开会，请把预算表发给财务部。")),
+        ])
+        try SessionManifest.encoder.encode(transcript).write(to: a.url.appendingPathComponent("transcript.json"))
+        try await h.store.update(a.id) { $0.transcript = .done(file: "transcript.md", engine: "fake", locale: "zh-CN") }
+        await queue.retry(a.id, from: .summarize)
+        await queue.waitUntilIdle()
+        let summary = try String(contentsOf: a.url.appendingPathComponent("summary.md"), encoding: .utf8)
+        #expect(summary.contains("## 要点"))
+        #expect(summary.contains("## 待办事项"))
+    }
+
+    @Test func unsettledAudioWaitsWithoutBlockingTheNextSession() async throws {
+        let h = QueueHarness()
+        let a = try await h.session("A"), b = try await h.session("B")
+        h.unsettledUntil.value = [a.id: Date().addingTimeInterval(0.3)]
+        let queue = h.makeQueue()
+        await queue.enqueue(a.id)
+        await queue.enqueue(b.id)
+        await queue.waitUntilIdle()
+        let entries = h.log.entries.value
+        let names = (a: a.url.lastPathComponent, b: b.url.lastPathComponent)
+        #expect(entries.first == "unsettled \(names.a)")
+        let hookB = try #require(entries.firstIndex(of: "hook \(names.b)"))
+        let compressA = try #require(entries.firstIndex(of: "compress \(names.a)"))
+        #expect(hookB < compressA, "B is not held up by A")
+        #expect(try await h.manifest(a.id).hook != nil)
+        #expect(await queue.pending().isEmpty)
+    }
+
+    @Test func newWorkWakesAWaitingQueue() async throws {
+        let h = QueueHarness()
+        let a = try await h.session("A"), b = try await h.session("B")
+        h.unsettledUntil.value = [a.id: Date().addingTimeInterval(60)]
+        let queue = h.makeQueue()
+        await queue.enqueue(a.id)
+        try await Task.sleep(for: .milliseconds(100))
+        await queue.enqueue(b.id)
+        let deadline = Date().addingTimeInterval(5)
+        while try await h.manifest(b.id).hook == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await h.manifest(b.id).hook != nil)
+        #expect(await queue.pending() == [a.id])
+        #expect(try String(contentsOf: h.stateFile, encoding: .utf8).contains("notBefore"))
+    }
+
+    @Test func sessionsFinishInTheLibraryTheyWereQueuedIn() async throws {
+        let h = QueueHarness()
+        let a = try await h.session("A")
+        let queue = h.makeQueue()
+        await queue.setPaused(true)
+        await queue.enqueue(a.id)
+
+        let moved = SessionStore(root: h.root.appendingPathComponent("Moved Library"))
+        await queue.setStore(moved)
+        let b = try await h.session("B", in: moved)
+        await queue.enqueue(b.id)
+        await queue.setPaused(false)
+        await queue.waitUntilIdle()
+        #expect(try await h.manifest(a.id).hook != nil)
+        #expect(try #require(try await moved.all().first { $0.id == b.id }).hook != nil)
+        #expect(await queue.store.root == moved.root)
     }
 
     @Test func unreadableStateFileStartsEmpty() async throws {

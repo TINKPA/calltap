@@ -31,21 +31,29 @@ public struct ProcessingOptions: Sendable, Equatable {
 
 /// The work each step calls out to. Live engines in the app; fakes in tests.
 struct ProcessingEngines: Sendable {
-    var compress: @Sendable (TrackEntry, URL) async throws -> TrackEntry
+    /// Compresses every CAF of a session and records the outcome in its
+    /// manifest; throws `Compressor.Failure.notSettled` while a CAF is still
+    /// being written.
+    var compress: @Sendable (UUID, SessionStore, @escaping Compressor.ProgressHandler) async throws
+        -> Compressor.SessionResult
     var transcriber: @Sendable (Locale) async -> (any Transcriber)?
     var summarizer: any Summarizer
+    /// Stored as the summary's engine in the manifest.
     var summarizerID: String
     var runHook: @Sendable (URL, URL, SessionManifest) async throws -> HookStatus
-    /// Compress a CAF only after it has been idle this long (§5.5).
-    var settleSeconds: TimeInterval
 
-    static let live = ProcessingEngines(
-        compress: { try await Compressor.compress(track: $0, in: $1) },
-        transcriber: { await TranscriberChooser.engine(for: $0) },
-        summarizer: FoundationModelsSummarizer(),
-        summarizerID: "apple.foundationmodels",
-        runHook: { try await PostSessionHook(executable: $0).run(sessionDir: $1, manifest: $2) },
-        settleSeconds: Compressor.settleSeconds)
+    /// The real engines. `settleSeconds` is how long a CAF must have been idle
+    /// before it is compressed (§5.5); 0 for a session known to be closed.
+    static func live(settleSeconds: TimeInterval = Compressor.settleSeconds) -> ProcessingEngines {
+        ProcessingEngines(
+            compress: { id, store, progress in
+                try await Compressor.compressSession(id, in: store, settle: settleSeconds, progress: progress)
+            },
+            transcriber: { await TranscriberChooser.engine(for: $0) },
+            summarizer: FoundationModelsSummarizer(),
+            summarizerID: FoundationModelsSummarizer.engineID,
+            runHook: { try await PostSessionHook(executable: $0).run(sessionDir: $1, manifest: $2) })
+    }
 }
 
 /// Files the pipeline writes into a session folder.
@@ -78,18 +86,6 @@ enum ArtifactWriter {
             }
         }
         try fm.moveItem(at: staged, to: target)
-    }
-
-    /// `summary.md` body.
-    static func summaryMarkdown(_ s: SessionSummary) -> String {
-        var out = "# \(s.title)\n"
-        if !s.bullets.isEmpty {
-            out += "\n" + s.bullets.map { "- \($0)" }.joined(separator: "\n") + "\n"
-        }
-        if !s.actionItems.isEmpty {
-            out += "\n## Action items\n\n" + s.actionItems.map { "- [ ] \($0)" }.joined(separator: "\n") + "\n"
-        }
-        return out
     }
 
     /// The title line of an existing `summary.md`, if any.

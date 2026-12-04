@@ -12,7 +12,7 @@ extension SessionController {
     ///
     /// The queue resumes whatever a previous run left in it. Call
     /// `startListening()` to begin detection. A new library folder chosen in
-    /// Settings is used from the next launch.
+    /// Settings is used as soon as no call is being recorded (`store` changes).
     public static func live() -> SessionController {
         let settings = SettingsStore()
         let store = SessionStore(root: settings.value.libraryURL)
@@ -25,7 +25,7 @@ extension SessionController {
             catalog = try AppCatalog.bundled()
         } catch {
             Log.detection.error("bundled catalog unreadable: \(String(describing: error), privacy: .public)")
-            catalogError = String(localized: "The built-in app list could not be read; only apps you added in Settings are detected.")
+            catalogError = String(localized: "The built-in app list could not be read; only apps you added in Settings are detected.", bundle: .module)
             catalog = .empty
         }
         let controller = SessionController(settings: settings, store: store, catalog: catalog,
@@ -46,8 +46,5 @@ extension SessionController {
 
 extension AppCatalog {
     /// A catalog with no apps, used when the bundled one cannot be read.
-    static var empty: AppCatalog {
-        // AppCatalog has no public memberwise init; decoding is its public constructor.
-        try! JSONDecoder().decode(AppCatalog.self, from: Data(#"{"schema":1,"apps":[],"infra":[]}"#.utf8))
-    }
+    static var empty: AppCatalog { AppCatalog(apps: [], infra: []) }
 }

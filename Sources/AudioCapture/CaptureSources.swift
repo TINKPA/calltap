@@ -127,7 +127,7 @@ final class InputDeviceSource: CaptureSource, @unchecked Sendable {
         let system = AudioObject.system
         systemListeners = [
             PropertyListener(object: system, selector: kAudioHardwarePropertyDefaultInputDevice, queue: queue) {
-                onChange(.streamFormatChanged)
+                onChange(.inputDeviceChanged)
             },
         ].compactMap { $0 }
     }
@@ -152,7 +152,7 @@ final class InputDeviceSource: CaptureSource, @unchecked Sendable {
             PropertyListener(object: device, selector: kAudioDevicePropertyStreamConfiguration,
                              scope: kAudioObjectPropertyScopeInput, queue: queue) { onChange(.streamFormatChanged) },
             PropertyListener(object: device, selector: kAudioDevicePropertyDeviceIsAlive,
-                             queue: queue) { onChange(.streamFormatChanged) },
+                             queue: queue) { onChange(.inputDeviceChanged) },
         ].compactMap { $0 }
         return session.stream
     }
@@ -170,7 +170,7 @@ final class InputDeviceSource: CaptureSource, @unchecked Sendable {
     /// the current one became unsafe; switch to what the chooser picks now.
     func pendingChange() -> RebuildReason? {
         let choice = InputDeviceChooser.choose(from: InputDeviceChooser.currentDevices())
-        return choice?.id == session?.device ? nil : .streamFormatChanged
+        return choice?.id == session?.device ? nil : .inputDeviceChanged
     }
 
     func stopWatching() {

@@ -20,7 +20,7 @@ public struct DictationEngine: Transcriber {
     }
 
     public func availability(locale: Locale) async -> Availability {
-        guard #available(macOS 26, *) else { return .unsupported(reason: "Needs macOS 26 or later.") }
+        guard #available(macOS 26, *) else { return .unsupported(reason: String(localized: "Needs macOS 26 or later.", bundle: .module)) }
         guard let resolved = await Self.resolvedLocale(for: locale) else {
             return .unsupported(reason: TranscriptionError.unsupportedLocale(locale.identifier(.bcp47)).localizedDescription)
         }

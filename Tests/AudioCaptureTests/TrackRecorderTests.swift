@@ -12,6 +12,10 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
         var active = true
         /// Opens after which the stream stays silent-dead (no chunks).
         var deadOpens: Set<Int> = []
+        /// Device name per open (1-based); "Fake Mic" when absent.
+        var names: [Int: String] = [:]
+        /// The next `pendingChange` poll reports a better input device once.
+        var deviceSwitchPending = false
     }
 
     let rate: Double
@@ -24,12 +28,14 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
         self.channels = channels
     }
 
-    var deviceName: String? { "Fake Mic" }
+    private var announce: (@Sendable (String) -> Void)?
+
+    var deviceName: String? { state.withLock { $0.names[$0.opens] ?? "Fake Mic" } }
     var opens: Int { state.withLock { $0.opens } }
 
     static func factory(_ source: FakeSource) -> RecorderCore.SourceFactory {
         { _, _, used in
-            used("Fake Mic")
+            source.announce = used
             return source
         }
     }
@@ -40,6 +46,7 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
             s.opens += 1
             return (s.opens, s.deadOpens.contains(s.opens))
         }
+        if let name = deviceName { announce?(name) }
         let stream = CaptureStream(sampleRate: rate, channels: channels)
         guard !dead else { return stream }
         let frames = Int(rate / 100)
@@ -70,7 +77,12 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
     }
 
     func isTargetActive() -> Bool { state.withLock { $0.active } }
-    func pendingChange() -> RebuildReason? { nil }
+    func pendingChange() -> RebuildReason? {
+        state.withLock { s in
+            defer { s.deviceSwitchPending = false }
+            return s.deviceSwitchPending ? .inputDeviceChanged : nil
+        }
+    }
     func stopWatching() {}
 }
 
@@ -161,6 +173,21 @@ final class FakeSource: CaptureSource, @unchecked Sendable {
         #expect(stats.rebuilds == 1)
         #expect(stats.rebuildReasons == [.defaultOutputChanged])
         #expect(source.opens == 2)
+    }
+
+    @Test func micDeviceSwitchIsReportedAndEveryDeviceListed() async throws {
+        let source = FakeSource()
+        source.state.withLock { $0.names = [2: "Headset Mic"] }
+        let (recorder, _) = try makeRecorder(source)
+        let log = HealthLog(recorder.health)
+        source.state.withLock { $0.deviceSwitchPending = true }
+        // The better-device poll waits out the cooldown after the first open.
+        #expect(await log.waitFor({ $0.contains(.rebuilt(reason: .inputDeviceChanged)) },
+                                  timeout: RecorderCore.deviceSwitchCooldown + 3))
+        #expect(recorder.inputDeviceName == "Headset Mic")
+        let stats = recorder.stop(at: HostTime.now)
+        #expect(stats.rebuildReasons == [.inputDeviceChanged])
+        #expect(stats.inputDevices == ["Fake Mic", "Headset Mic"])
     }
 
     #if DEBUG

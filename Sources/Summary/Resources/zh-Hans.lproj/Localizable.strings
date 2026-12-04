@@ -1,0 +1,19 @@
+/* summary.md section headings */
+"Key points" = "要点";
+"Action items" = "待办事项";
+
+/* Title used when the model returned none */
+"Untitled call" = "未命名通话";
+
+/* Why summaries cannot run */
+"Summaries need macOS 26 or later with Apple Intelligence." = "摘要需要 macOS 26 或更高版本并开启 Apple 智能。";
+"This Mac does not support Apple Intelligence, so calls are not summarized." = "这台 Mac 不支持 Apple 智能，因此不会为通话生成摘要。";
+"Turn on Apple Intelligence in System Settings to get call summaries." = "在“系统设置”中打开 Apple 智能即可获得通话摘要。";
+"The Apple Intelligence model is still downloading. Summaries start once it is ready." = "Apple 智能模型仍在下载，下载完成后开始生成摘要。";
+"Apple Intelligence is not available right now." = "Apple 智能当前不可用。";
+
+/* Summary errors */
+"The transcript is empty, so there is nothing to summarize." = "转写为空，没有可摘要的内容。";
+"The on-device model's context is too small to summarize this transcript." = "设备端模型的上下文太小，无法摘要这份转写。";
+"The on-device model declined to summarize this call (%@)." = "设备端模型拒绝摘要这次通话（%@）。";
+"The on-device model does not support this transcript's language (%@)." = "设备端模型不支持这份转写的语言（%@）。";

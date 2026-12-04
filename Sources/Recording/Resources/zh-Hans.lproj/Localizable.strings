@@ -1,0 +1,17 @@
+/* Errors shown in the menu while recording */
+"Call detection could not start: %@" = "无法开始检测通话：%@";
+"Could not create the session folder: %@" = "无法创建会话文件夹：%@";
+"Could not move the recording to the Trash: %@" = "无法将录音移到废纸篓：%@";
+"Could not record %@: %@" = "无法录制%1$@：%2$@";
+"Could not save the session: %@" = "无法保存会话：%@";
+"Recording only the other side: the microphone could not be opened (%@)." = "只录制对方：无法打开麦克风（%@）。";
+"The built-in app list could not be read; only apps you added in Settings are detected." = "无法读取内置应用列表；只会检测你在设置中添加的应用。";
+
+/* Why a transcript or summary was not made (shown in the Library) */
+"No on-device speech recognizer for %@ on this Mac." = "这台 Mac 上没有适用于 %@ 的设备端语音识别器。";
+"The speech model for %@ is not downloaded yet. Download it in Settings › Transcription, then retry." = "%@ 的语音模型尚未下载。请在“设置 › 转写”中下载后重试。";
+"Transcription is turned off in Settings." = "转写已在设置中关闭。";
+"Summaries are turned off in Settings." = "摘要已在设置中关闭。";
+"There is no transcript to summarize." = "没有可摘要的转写。";
+"No speech was recognized." = "没有识别到语音。";
+"The Apple Intelligence model is still downloading. Retry later." = "Apple 智能模型仍在下载，请稍后重试。";

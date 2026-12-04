@@ -61,3 +61,26 @@ import Testing
     #expect(!title.hasSuffix("。"))
     #expect(SessionSummary(title: "  ", bullets: [], actionItems: []).normalized().title == "Untitled call")
 }
+
+@Test func markdownHeadingsFollowTheSummaryLanguage() throws {
+    let summary = SessionSummary(title: "课程安排", bullets: ["周一上午十点开会"], actionItems: ["Me: 发文件"])
+    let md = summary.markdown(in: Locale.Language(identifier: "zh-Hans"))
+    #expect(md.contains("## 要点\n"))
+    #expect(md.contains("## 待办事项\n"))
+    #expect(SessionSummary(markdown: md) == summary, "Chinese headings read back")
+    #expect(summary.markdown(in: Locale.Language(identifier: "en")) == summary.markdown)
+}
+
+@Test func summaryLanguageComesFromTheTranscriptText() {
+    func transcript(_ texts: [String]) -> Transcript {
+        Transcript(lines: texts.enumerated().map {
+            Transcript.Line(speaker: .them, segment: Segment(start: Double($0.offset), end: Double($0.offset) + 1,
+                                                            text: $0.element))
+        })
+    }
+    let chinese = transcript(["我们下周一上午十点在三楼会议室开会。", "好的，我会把预算表发给财务部。"])
+    #expect(SessionSummary.language(of: chinese, fallback: Locale(identifier: "en-US")).languageCode == "zh")
+    let english = transcript(["Please send the revised spreadsheet to the finance team by Friday afternoon."])
+    #expect(SessionSummary.language(of: english, fallback: Locale(identifier: "zh-CN")).languageCode == "en")
+    #expect(SessionSummary.language(of: transcript([]), fallback: Locale(identifier: "zh-CN")).languageCode == "zh")
+}

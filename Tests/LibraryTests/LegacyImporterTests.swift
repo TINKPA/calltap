@@ -67,6 +67,19 @@ import Testing
         #expect(box.trashed().isEmpty)
     }
 
+    @Test func dryRunReportsWithoutWriting() async throws {
+        let box = try Sandbox()
+        let root = try legacyRoot(box)
+        let before = try snapshot(root)
+        let report = try await LegacyImporter.importFolders(in: root, resolveApp: { _ in nil }, dryRun: true)
+        #expect(report.imported == 3)
+        #expect(report.importedFolders == ["com.apple.avconferenced-2026-11-02T23-02-11Z",
+                                           "us.zoom.xos-2026-11-01T21-53-34Z", "xinWeChat-2026-10-30T19-51-33Z"])
+        #expect(try snapshot(root) == before, "a dry run writes nothing")
+        let real = try await LegacyImporter.importFolders(in: root)
+        #expect(real.importedFolders == report.importedFolders)
+    }
+
     @Test func manifestsDescribeTheLegacyFolders() async throws {
         let box = try Sandbox()
         let root = try legacyRoot(box)

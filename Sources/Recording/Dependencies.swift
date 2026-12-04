@@ -13,9 +13,20 @@ protocol SnapshotSource: AnyObject, Sendable {
     var snapshots: AsyncStream<AudioSnapshot> { get }
     func start() throws
     func snapshotNow() throws -> AudioSnapshot
+    /// The audio processes right now, without browser hints: cheap enough
+    /// for a remote track's rebuild to re-resolve its targets.
+    func processesNow() throws -> [AudioProcessInfo]
+    /// The catalog browser hints are read for (the merged one Settings builds).
+    var catalog: AppCatalog { get set }
+    /// Settings › Browsers.
+    var hintSources: BrowserHintSources { get set }
+    /// Called once per browser when Apple Events hints need the user's consent.
+    var onAutomationConsentNeeded: (@Sendable (String) -> Void)? { get set }
 }
 
-extension AudioProcessMonitor: SnapshotSource {}
+extension AudioProcessMonitor: SnapshotSource {
+    func processesNow() throws -> [AudioProcessInfo] { try Self.currentProcesses() }
+}
 
 /// One recording track: `TrackRecorder` in the app.
 protocol TrackRecording: AnyObject, Sendable {

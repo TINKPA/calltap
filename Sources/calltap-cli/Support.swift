@@ -29,6 +29,18 @@ struct Arguments {
         return rest.remove(at: i)
     }
 
+    /// Whether the flag `name` is present, removing it.
+    mutating func flag(_ name: String) -> Bool {
+        guard let i = rest.firstIndex(of: name) else { return false }
+        rest.remove(at: i)
+        return true
+    }
+
+    /// Anything not consumed yet, so a typo is an error rather than ignored.
+    func checkEmpty() throws {
+        if let unexpected = rest.first { throw CLIError("unexpected argument \"\(unexpected)\"\n\n\(usage)") }
+    }
+
     /// The value after `name`, removing both; nil when the option is absent.
     mutating func option(_ name: String) throws -> String? {
         guard let i = rest.firstIndex(of: name) else { return nil }

@@ -75,3 +75,13 @@ func incidentReplaysAsExpected(_ name: String) throws {
     #expect(buffer.entries.first?.snapshot.time == 19)
     #expect(buffer.entries.last?.levels == [LevelSample(time: 29, remoteDB: -120, micDB: -40)])
 }
+
+@Test func aBadTraceLineIsNamed() throws {
+    let good = try DetectionTrace.encode([TraceEntry(snapshot: AudioSnapshot(time: 1, processes: []))])
+    do {
+        _ = try DetectionTrace.decode(jsonl: good + "\n" + "{not json}\n")
+        Issue.record("expected a LineError")
+    } catch let error as DetectionTrace.LineError {
+        #expect(error.line == 3)
+    }
+}

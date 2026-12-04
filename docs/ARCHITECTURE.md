@@ -1,6 +1,6 @@
 # calltap — Architecture Spec (v1, open-source macOS app)
 
-Status: draft v2, 2026-12-03 (v1 + Phase 1 research, see
+Status: draft v3, 2026-12-03 (v1 + Phase 1 research + Phase 3 integration, see
 `docs/research/PHASE1.md`). This is the contract the build phase works from.
 Every module below is written against the interfaces in §5; anything not in
 this file is up to the module's author, anything in it changes only by
@@ -42,7 +42,12 @@ who are fine approving an unnotarized app once.
 
 Cloud anything; iOS; recording two calls at once; editing audio; speaker
 separation within one track (three people on the remote side stay "Them");
-private APIs of any kind (including private TCC SPI some projects use).
+private APIs, with one exception: the System Audio Recording permission
+(`kTCCServiceAudioCapture`) has no public read API, so `SystemAudioPermission`
+loads the TCC SPI (`TCCAccessPreflight` / `TCCAccessRequest`) with `dlopen`
+for a preflight, as AudioCap does. When the SPI is missing it answers
+`.unknown`, and the public-API self-test (§8 Onboarding) is the fallback and
+the final word.
 
 ---
 
@@ -123,7 +128,7 @@ calltap/
 │   ├── Transcription/        Transcriber protocol, SpeechTranscriberEngine, DictationEngine, LegacySpeechEngine, TranscriptMerger
 │   ├── Summary/              Summarizer protocol, FoundationModelsSummarizer
 │   ├── Hooks/                PostSessionHook runner
-│   └── calltap-cli/          `calltap list | record <app|pid> | detect --replay <file> | assertions` (debug tool, ships in the app bundle)
+│   └── calltap-cli/          `calltap list | record | process | detect --replay | import | assertions | catalog | transcribe` (debug tool, ships in the app bundle)
 ├── Tests/                    one test target per module; Detection has the incident fixtures
 ├── App/                      Xcode project: SwiftUI menu bar, prompt panel, Library window, Settings, Onboarding, Sparkle
 ├── Packaging/                sign.sh, make-dmg.sh, appcast generation, Homebrew cask template, entitlements.plist
@@ -187,11 +192,17 @@ public struct TapTargets: Sendable {          // explicit object IDs; resolve() 
     public let bundleIDs: [String]            // used for isProcessRestoreEnabled on macOS 26+
     public let resolve: @Sendable () -> [AudioObjectID]
 }
-public struct TrackStats: Sendable, Codable { duration, filledSilenceSeconds, rebuilds, rebuildReasons, peakDB }
+public struct TrackStats: Sendable, Codable {
+    duration, filledSilenceSeconds, rebuilds, rebuildReasons, peakDB
+    inputDevices: [String]                  // mic: every device used, in order of first use; [] for remote
+}
 ```
 
-Files are CAF, Float32, the source's sample rate and channel count, fixed at
-open.
+Files are CAF, Float32, the source's sample rate, fixed at open, and at most
+2 channels (the tap is a stereo mixdown; a multichannel interface is cut to
+its first two so a 32-channel device does not write 6 MB/s). Each track's IO
+block only copies into a lock-free ring; a writer queue drains it every
+100 ms, aligned to the shared `t0`.
 
 Tap rules:
 
@@ -219,11 +230,20 @@ Tap rules:
 
 Mic rules ("do no harm" to the call itself):
 
-- Never enable voice processing, never change any device's sample rate or
-  volume.
-- Never open a Bluetooth input that no other process is using (it would
-  force the user's headset into HFP). Use the built-in mic instead and
-  note it in the manifest.
+- The mic is read straight from the HAL (an IO proc on the input device),
+  not `AVAudioEngine`. Never enable voice processing, never change any
+  device's sample rate, format or volume.
+- `InputDeviceChooser` picks the device: the default input, unless it is a
+  wireless device no other process is capturing from (opening it would
+  force the user's headset from A2DP into HFP); then the built-in mic, a
+  wired one, or a wireless one already in use. Nothing safe → the track
+  records silence until something is.
+- A device switch (default input changed, the device died, or the
+  once-a-second poll finds the chooser now prefers another device, at most
+  every 5 s) rebuilds the track and is reported as
+  `.rebuilt(.inputDeviceChanged)`. Every device used is listed in
+  `TrackStats.inputDevices`; Recording writes them into the mic track's
+  `TrackEntry.inputDevice`, joined with " → " when there were several.
 
 Debug hook `simulateStall()` and `simulateZeros()` replace the prototype's
 `SIGUSR1`.
@@ -267,8 +287,25 @@ calls relayed via Continuity are expected to run in `avconferenced` and so
 are caught by the FaceTime rule; label them "Phone" when
 `com.apple.mobilephone` is running.
 
-`calltap detect --replay <jsonl>` runs `CallDetector` over recorded
-snapshots and prints actions — the tool for reproducing a bug report.
+`TapTargetResolver` (Detection, beside `AppCatalog`) applies these rules to a
+process list. Detection, the "Record…" menu (`AppCatalog.recordableTargets`:
+every running catalog app with an audio object, idle or not), manual starts,
+the CLI and the remote track's rebuilds all use it, so they group processes
+the same way. `TapTargets.resolve` re-resolves from
+`AudioProcessMonitor.currentProcesses()` (no browser hints, so it is cheap)
+and falls back to the original objects when the app has none right now.
+
+Catalog entries carry `verified`: true only after a real call on a real Mac
+confirmed the tap (today FaceTime/Continuity and Zoom, macOS 27). Every other
+entry, and every app a user adds, is `verified: false`; `calltap catalog`
+marks them "(unverified)".
+
+`calltap detect --replay <jsonl>` runs `DetectionTrace.replay` over a
+detection trace and prints actions — the tool for reproducing a bug report.
+A trace line is an `AudioSnapshot` plus the once-a-second `LevelSample`s that
+arrived before it (fed to `observeLevels` first); the incident fixtures use
+the same format, and the app's "Save detection trace" writes the last 15
+minutes of it (`SessionController.saveDetectionTrace(to:)`).
 
 ### 5.4 Recording
 
@@ -289,6 +326,17 @@ hands the finished session to the post-processing queue (§7). Sessions
 shorter than `minKeepSeconds` (default 20 s) go to the Trash with reason
 `.tooShort`.
 
+Settings reach the live parts without a relaunch: the merged catalog (user
+apps added, "Never" apps removed) rebuilds the detector and goes to
+`AudioProcessMonitor.catalog`; Settings › Browsers sets
+`monitor.hintSources`; a browser that needs the Automation prompt raises
+`automationConsentNeeded` for the UI (the monitor never prompts). While
+recording, `observeLevels` gets the latest levels once a second, even when a
+track stops delivering. A new library folder swaps `store` as soon as no call
+is being recorded (otherwise when it ends); the queue keeps finishing earlier
+sessions in the library they were recorded into. `importLegacy(from:)` runs
+`LegacyImporter` with catalog names and returns its report.
+
 ### 5.5 Library
 
 ```swift
@@ -297,7 +345,8 @@ public struct SessionManifest: Codable, Sendable {
     var id: UUID
     var app: String, bundleID: String      // "Zoom", "us.zoom.xos"
     var startedAt: Date, endedAt: Date?
-    var tracks: [TrackEntry]               // name ("remote"/"mic"), file, duration, peakDB, codec, input device
+    var tracks: [TrackEntry]               // name ("remote"/"mic"), file, duration, peakDB, codec, input device,
+                                           // filledSilenceSeconds, rebuilds, compressionError
     var detection: DetectionInfo           // mode, trigger rule, stop reason, health flags
     var transcript: ArtifactStatus         // .pending / .done(file, engine, locale) / .failed(msg) / .unavailable(reason)
     var summary: ArtifactStatus
@@ -308,31 +357,43 @@ public actor SessionStore {
     public init(root: URL)
     public func create(app: String, bundleID: String) throws -> SessionFolder
     public func all() async throws -> [SessionManifest]      // reads manifests only, never audio
+    public func manifest(for id: UUID) throws -> SessionManifest
     public func update(_ id: UUID, _ change: (inout SessionManifest) -> Void) throws
     public func trash(_ id: UUID) throws                      // FileManager.trashItem, never delete
 }
 ```
 
 Folder: `<root>/<yyyy-MM-dd HHmm> <App>/` containing `remote.caf|m4a`,
-`mic.caf|m4a`, `session.json`, `transcript.md`, `summary.md`. The manifest
-is the source of truth; the folder name is for humans. `LegacyImporter`
-turns prototype folders (`<query>-<ISO time>/`) into this shape in place by
-writing a manifest; it never moves audio.
+`mic.caf|m4a`, `session.json`, `transcript.md`, `transcript.json` (the merged
+`Transcript`: summaries and retries read it, the Library uses its exact times
+for click-to-seek), `summary.md`. The manifest is the source of truth; the
+folder name is for humans. Everything reads manifests through the store
+(`manifest(for:)`), never `session.json` directly. `LegacyImporter` turns
+prototype folders (`<query>-<ISO time>/`) into this shape in place by
+writing a manifest; it never moves audio, and `dryRun` only reports.
 
-Compression: after the session ends and the CAF has been idle 2 min, encode
-remote → AAC stereo 96 kbps, mic → AAC mono 64 kbps (multichannel mic
-arrays mixed down). Replace the CAF only if durations match within
-max(0.5 s, 0.1 %); otherwise keep the CAF and record the failure in the
-manifest. CAF goes to the Trash, not deleted. Header-only CAFs (≤ 4 KB) are
+`detection.healthFlags` values: `suspectNoPermission` (§6.1 rule 7),
+`micUnavailable` (only the remote side was recorded), `interrupted` (closed
+out after a crash), `emptyTrack.<track>` (legacy import: that file holds no
+audio).
+
+Compression (`Compressor.compressSession`): after the session ends and the
+CAF has been idle 2 min (`Failure.notSettled` until then; the queue retries
+later without holding up other sessions), encode remote → AAC stereo 96 kbps,
+mic → AAC mono 64 kbps (multichannel mic arrays mixed down). Replace the CAF
+only if durations match within max(0.5 s, 0.1 %); otherwise keep the CAF and
+put the reason in that track's `compressionError` (cleared by a later
+success). CAF goes to the Trash, not deleted. Header-only CAFs (≤ 4 KB) are
 skipped.
 
 ### 5.6 Transcription
 
 ```swift
 public protocol Transcriber: Sendable {
-    static var id: String { get }                              // "apple.speechtranscriber"
-    func availability(locale: Locale) async -> Availability    // .ready / .needsDownload(Progress) / .unsupported(reason)
+    static var id: String { get }                              // "apple.speechtranscriber", stored as the transcript's engine
+    func availability(locale: Locale) async -> Availability    // .ready / .needsDownload / .unsupported(reason)
     func prepare(locale: Locale) async throws                  // triggers the model download when needed
+    func prepare(locale: Locale, progress: @escaping @Sendable (Double) -> Void) async throws  // same, 0…1 for Settings
     func transcribe(_ audio: URL, locale: Locale) -> AsyncThrowingStream<Segment, Error>
 }
 public struct Segment: Sendable, Codable { start: Double, end: Double, text: String, confidence: Float? }
@@ -359,16 +420,24 @@ Engines, chosen per locale:
    utterance). Available only where `supportsOnDeviceRecognition` is true.
 
 Availability: `.unsupported` when `supportedLocale(equivalentTo:)` is nil;
-`.ready` when `AssetInventory.assetInstallationRequest(supporting:)` returns
-nil; otherwise `.needsDownload` with the request's progress, and
-`prepare()` calls `downloadAndInstall()`. Do **not** use
+`.ready` when the locale is installed or
+`AssetInventory.assetInstallationRequest(supporting:)` returns nil; otherwise
+`.needsDownload`, and `prepare(locale:progress:)` calls
+`downloadAndInstall()`, polling the request's `Progress`. Do **not** use
 `AssetInventory.status(forModules:)` as the ready test (it reported
-`.supported` for an installed model). Mind `maximumReservedLocales` (5).
+`.supported` for an installed model). Asking for an installation request
+silently **reserves** the locale, one of only `maximumReservedLocales` (5):
+`availability` releases a reservation it created just by asking, and
+`prepare` releases the oldest reservation when all slots are taken. Nothing
+downloads a model except `prepare`, which only Settings calls.
 
-Locale: Settings default plus per-session override, always resolved with
-`SpeechTranscriber.supportedLocale(equivalentTo:)` and stored with a full
-region (bare "en" resolves to en-NZ). There is no public on-device
-spoken-language identification; v1 does not auto-detect.
+Locale: Settings default plus per-session override, given a region before
+the engine sees it (`LocaleCatalog.withRegion`: the user's own region when
+the language matches, else the language's likely one) and then resolved
+with `SpeechTranscriber.supportedLocale(equivalentTo:)`; bare "en" would
+otherwise resolve to en-AU or en-NZ. There is no public on-device
+spoken-language identification; v1 does not auto-detect. Reasons and errors
+shown to the user are localized (English, Simplified Chinese) in the module.
 
 Permissions: ship `NSSpeechRecognitionUsageDescription`, but do not ask at
 onboarding — on-device recognition ran without authorization in Phase 1
@@ -392,8 +461,9 @@ Output `transcript.md`:
 ```swift
 public protocol Summarizer: Sendable {
     func availability() async -> Availability   // maps .deviceNotEligible / .appleIntelligenceNotEnabled / .modelNotReady
-    func summarize(_ t: Transcript, locale: Locale) async throws -> Summary   // title, bullets, action items
+    func summarize(_ t: Transcript, locale: Locale) async throws -> SessionSummary   // title, bullets, action items
 }
+// FoundationModelsSummarizer.engineID == "apple.foundationmodels", stored as the summary's engine
 ```
 
 `FoundationModelsSummarizer` uses `SystemLanguageModel.default` (on-device)
@@ -402,8 +472,17 @@ the `Summary` struct. Chunk by `contextSize` (4096 on 26.x, 8192 on 27+)
 minus instructions, schema and an output reserve of ~1500 tokens; measure
 with `tokenCount(for:)` on 26.4+, otherwise estimate 0.6 tokens per CJK
 character and 1.4 per English word. Map-reduce over chunks; on
-`contextSizeExceeded` re-split and retry. Output `summary.md`; its title
-becomes the session's display title unless the user renamed it.
+`contextSizeExceeded` re-split and retry. The summary is written in the
+language most of the transcript is in (detected per utterance with
+`NLLanguageRecognizer`, the transcription locale as fallback). An action item
+whose owner the call made clear reads `Owner: task` (`Me`, `Them` or a
+name), so the owner survives in `summary.md` without a second field.
+
+Output `summary.md`: `# title`, `## Key points`, `## Action items` as
+`- [ ]` items, with the two section headings in the summary's language
+(`## 要点` / `## 待办事项` for Chinese); `SessionSummary(markdown:)` reads
+either back. Its title becomes the session's display title unless the user
+renamed it.
 
 ### 5.8 Hooks
 
@@ -414,9 +493,12 @@ fail). Contract:
 - stdin: `session.json` contents.
 - env: `CALLTAP_SESSION_DIR`, `CALLTAP_SESSION_ID`, `CALLTAP_EVENT=session.finished`
   (prefix `io.github.tinkpa.calltap`).
-- timeout 120 s; exit code, last 4 KB of stderr and duration go into the
-  manifest's `hook`. Never retried automatically; a "Run hook again" button
-  is in the session's context menu.
+- timeout 120 s, then SIGTERM to the hook's whole process group and SIGKILL
+  5 s later; exit code (128 + signal number when killed by a signal, the
+  shell convention), last 4 KB of stderr and duration go into the manifest's
+  `hook`. A hook that cannot start (missing, not executable, no `#!` line)
+  records the reason there with no exit code. Never retried automatically; a
+  "Run hook again" button is in the session's context menu.
 
 This is how the author's own system (iCloud folder, life log) connects;
 the repo ships one example script in `docs/examples/`.
@@ -515,7 +597,9 @@ pauses while a call is being recorded. Each step updates the manifest; the
 Library UI shows step state and offers "Retry", which re-runs only the
 failed step and the steps after it. Re-transcribing never overwrites: the
 previous `transcript.md` / `summary.md` go to the Trash only after the new
-ones are written.
+ones are written. A session whose audio is still being written waits
+(`notBefore` in `queue.json`) while later sessions go ahead. `calltap process
+<session-dir>` runs the same pipeline on one closed session from a terminal.
 
 ---
 

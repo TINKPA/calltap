@@ -66,8 +66,9 @@ public struct TrackStats: Sendable, Codable, Equatable {
 /// Remote: a private process tap in a private aggregate device clocked by the
 /// built-in output. Microphone: the HAL on the device `InputDeviceChooser`
 /// picks, never voice processing, never a change to any device. Mic device
-/// switches are reported as `.rebuilt(.streamFormatChanged)` (there is no
-/// dedicated `RebuildReason` for them yet).
+/// switches (default input changed, device gone, a safer device appeared) are
+/// reported as `.rebuilt(.inputDeviceChanged)`; every device used is listed in
+/// `TrackStats.inputDevices`.
 public final class TrackRecorder: @unchecked Sendable {
     public enum Kind: Sendable { case remote(TapTargets), microphone }
 

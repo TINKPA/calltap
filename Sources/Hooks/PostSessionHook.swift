@@ -121,15 +121,15 @@ public enum HookError: LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .notFound(let path):
-            String(localized: "The hook \(path) does not exist.")
+            String(localized: "The hook \(path) does not exist.", bundle: .module)
         case .isDirectory(let path):
-            String(localized: "The hook \(path) is a folder, not a script or program.")
+            String(localized: "The hook \(path) is a folder, not a script or program.", bundle: .module)
         case .notExecutable(let path):
-            String(localized: "The hook \(path) is not executable. Run chmod +x on it.")
+            String(localized: "The hook \(path) is not executable. Run chmod +x on it.", bundle: .module)
         case .launchFailed(let path, let code) where code == ENOEXEC:
-            String(localized: "The hook \(path) could not be started. A script needs a first line such as #!/bin/sh.")
+            String(localized: "The hook \(path) could not be started. A script needs a first line such as #!/bin/sh.", bundle: .module)
         case .launchFailed(let path, let code):
-            String(localized: "The hook \(path) could not be started: \(String(cString: strerror(code))).")
+            String(localized: "The hook \(path) could not be started: \(String(cString: strerror(code))).", bundle: .module)
         }
     }
 }

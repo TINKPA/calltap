@@ -44,13 +44,13 @@ public enum SummaryError: LocalizedError, Sendable, Equatable {
         case .unavailable(let reason):
             reason
         case .emptyTranscript:
-            String(localized: "The transcript is empty, so there is nothing to summarize.")
+            String(localized: "The transcript is empty, so there is nothing to summarize.", bundle: .module)
         case .contextTooSmall:
-            String(localized: "The on-device model's context is too small to summarize this transcript.")
+            String(localized: "The on-device model's context is too small to summarize this transcript.", bundle: .module)
         case .refused(let detail):
-            String(localized: "The on-device model declined to summarize this call (\(detail)).")
+            String(localized: "The on-device model declined to summarize this call (\(detail)).", bundle: .module)
         case .unsupportedLanguage(let detail):
-            String(localized: "The on-device model does not support this transcript's language (\(detail)).")
+            String(localized: "The on-device model does not support this transcript's language (\(detail)).", bundle: .module)
         }
     }
 }

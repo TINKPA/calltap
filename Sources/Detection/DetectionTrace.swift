@@ -62,12 +62,27 @@ public struct ReplayEvent: Sendable, Codable, Equatable, CustomStringConvertible
 /// Detection traces: the JSONL format bug reports and the incident fixtures
 /// use (§10), and a replay that runs `CallDetector` over one.
 public enum DetectionTrace {
-    /// Decode a JSONL trace; blank lines are skipped.
+    /// A line of a trace that is not a snapshot.
+    public struct LineError: Error, CustomStringConvertible, Sendable {
+        /// 1-based.
+        public let line: Int
+        public let reason: String
+        public var description: String { "line \(line): \(reason)" }
+    }
+
+    /// Decode a JSONL trace; blank lines are skipped. Throws `LineError` naming the first bad line.
     public static func decode(jsonl: String) throws -> [TraceEntry] {
         let decoder = JSONDecoder()
-        return try jsonl.split(whereSeparator: \.isNewline).compactMap { line in
-            line.allSatisfy(\.isWhitespace) ? nil : try decoder.decode(TraceEntry.self, from: Data(line.utf8))
+        var entries: [TraceEntry] = []
+        for (n, line) in jsonl.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+        where !line.allSatisfy(\.isWhitespace) {
+            do {
+                entries.append(try decoder.decode(TraceEntry.self, from: Data(line.utf8)))
+            } catch {
+                throw LineError(line: n + 1, reason: String(describing: error))
+            }
         }
+        return entries
     }
 
     /// Encode entries as JSONL, one entry per line, keys sorted so traces diff cleanly.

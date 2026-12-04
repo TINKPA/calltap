@@ -74,16 +74,18 @@ import Testing
         }
         let m = try await store.manifest(for: folder.id)
         #expect(m.tracks.allSatisfy { $0.codec == .caf })
-        #expect(m.detection.healthFlags.contains("compressionFailed.remote"))
-        #expect(m.detection.healthFlags.contains("compressionFailed.mic"))
+        #expect(m.tracks.allSatisfy { $0.compressionError?.hasPrefix("duration mismatch") == true })
+        #expect(m.detection.healthFlags.isEmpty, "refusals live on the track, not in the health flags")
         let left = try FileManager.default.contentsOfDirectory(atPath: folder.url.path).sorted()
         #expect(left == ["mic.caf", "remote.caf", SessionStore.manifestName], "no m4a, no temp file")
         #expect(box.trashed() == [".mic.encoding.m4a", ".remote.encoding.m4a"], "rejected encodes are trashed")
 
-        // A later successful run clears the flags.
+        // A later successful run clears the errors, and flags an older build wrote.
+        try await store.update(folder.id) { $0.detection.healthFlags = ["compressionFailed.remote", "interrupted"] }
         _ = try await Compressor.compressSession(folder.id, in: store)
         let after = try await store.manifest(for: folder.id)
-        #expect(!after.detection.healthFlags.contains { $0.hasPrefix(Compressor.failureFlagPrefix) })
+        #expect(after.tracks.allSatisfy { $0.compressionError == nil })
+        #expect(after.detection.healthFlags == ["interrupted"])
         #expect(after.tracks.allSatisfy { $0.codec == .aac })
     }
 

@@ -33,7 +33,8 @@ public struct LegacySpeechEngine: Transcriber {
             return .unsupported(reason: TranscriptionError.unsupportedLocale(locale.identifier(.bcp47)).localizedDescription)
         }
         guard recognizer.supportsOnDeviceRecognition else {
-            return .unsupported(reason: "Install \(LocaleCatalog.displayName(for: resolved.identifier(.bcp47))) in System Settings › Keyboard › Dictation to transcribe it on this Mac.")
+            let language = LocaleCatalog.displayName(for: resolved.identifier(.bcp47))
+            return .unsupported(reason: String(localized: "Install \(language) in System Settings › Keyboard › Dictation to transcribe it on this Mac.", bundle: .module))
         }
         return .ready
     }

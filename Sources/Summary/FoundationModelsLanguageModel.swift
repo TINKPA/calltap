@@ -52,13 +52,13 @@ struct FoundationModelsLanguageModel: SummaryLanguageModel {
         case .available:
             return .ready
         case .unavailable(.deviceNotEligible):
-            return .unsupported(reason: String(localized: "This Mac does not support Apple Intelligence, so calls are not summarized."))
+            return .unsupported(reason: String(localized: "This Mac does not support Apple Intelligence, so calls are not summarized.", bundle: .module))
         case .unavailable(.appleIntelligenceNotEnabled):
-            return .unsupported(reason: String(localized: "Turn on Apple Intelligence in System Settings to get call summaries."))
+            return .unsupported(reason: String(localized: "Turn on Apple Intelligence in System Settings to get call summaries.", bundle: .module))
         case .unavailable(.modelNotReady):
-            return .unsupported(reason: String(localized: "The Apple Intelligence model is still downloading. Summaries start once it is ready."))
+            return .unsupported(reason: String(localized: "The Apple Intelligence model is still downloading. Summaries start once it is ready.", bundle: .module))
         case .unavailable:
-            return .unsupported(reason: String(localized: "Apple Intelligence is not available right now."))
+            return .unsupported(reason: String(localized: "Apple Intelligence is not available right now.", bundle: .module))
         }
     }
 

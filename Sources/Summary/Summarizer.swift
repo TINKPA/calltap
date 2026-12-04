@@ -44,7 +44,7 @@ public struct FoundationModelsSummarizer: Summarizer {
             return FoundationModelsLanguageModel.availability()
         }
         #endif
-        return .unsupported(reason: String(localized: "Summaries need macOS 26 or later with Apple Intelligence."))
+        return .unsupported(reason: String(localized: "Summaries need macOS 26 or later with Apple Intelligence.", bundle: .module))
     }
 
     public func summarize(_ transcript: Transcript, locale: Locale) async throws -> SessionSummary {
@@ -58,7 +58,7 @@ public struct FoundationModelsSummarizer: Summarizer {
             return try await engine.summarize(transcript, locale: locale)
         }
         #endif
-        throw SummaryError.unavailable(reason: String(localized: "Summaries need macOS 26 or later with Apple Intelligence."))
+        throw SummaryError.unavailable(reason: String(localized: "Summaries need macOS 26 or later with Apple Intelligence.", bundle: .module))
     }
 
     /// Token estimate where `tokenCount(for:)` is unavailable (before macOS 26.4).

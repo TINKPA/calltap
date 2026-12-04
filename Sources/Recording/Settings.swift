@@ -35,6 +35,11 @@ public struct CallTapSettings: Codable, Sendable, Equatable {
         URL(fileURLWithPath: (libraryPath as NSString).expandingTildeInPath, isDirectory: true)
     }
 
+    /// The permission-gated browser hint sources switched on in Settings › Browsers.
+    public var hintSources: BrowserHintSources {
+        BrowserHintSources(appleEvents: browserAppleEventsHints, accessibility: browserAccessibilityHints)
+    }
+
     /// The tuning the detector runs with: `tuning` plus the General-tab minimum length.
     public var effectiveTuning: DetectorTuning {
         var t = tuning

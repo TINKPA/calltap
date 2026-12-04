@@ -12,9 +12,10 @@ public enum Compressor {
     public static let headerOnlyBytes = 4096
     /// Wait this long after the last write before compressing.
     public static let settleSeconds: TimeInterval = 120
-    /// Health flag prefix recorded in the manifest when a track is refused,
-    /// e.g. "compressionFailed.remote". Cleared on a later success.
-    public static let failureFlagPrefix = "compressionFailed."
+    /// Health flag prefix earlier builds recorded when a track was refused,
+    /// e.g. "compressionFailed.remote". Refusals now go in
+    /// `TrackEntry.compressionError`; `compressSession` removes these flags.
+    public static let legacyFailureFlagPrefix = "compressionFailed."
 
     /// Reported per track as a fraction 0…1, or per session over all tracks.
     public typealias ProgressHandler = @Sendable (Double) -> Void
@@ -44,6 +45,14 @@ public enum Compressor {
         public var skipped: [TrackEntry.Name] = []
         public var failed: [TrackEntry.Name: Failure] = [:]
         public var bytesSaved: Int64 = 0
+
+        public init(compressed: [TrackEntry.Name] = [], skipped: [TrackEntry.Name] = [],
+                    failed: [TrackEntry.Name: Failure] = [:], bytesSaved: Int64 = 0) {
+            self.compressed = compressed
+            self.skipped = skipped
+            self.failed = failed
+            self.bytesSaved = bytesSaved
+        }
     }
 
     public static func durationsMatch(_ a: Double, _ b: Double) -> Bool {
@@ -123,8 +132,9 @@ public enum Compressor {
     /// Compresses every CAF track of a session and updates its manifest.
     ///
     /// Throws `Failure.notSettled` before touching anything if any CAF is
-    /// still being written. A refused track keeps its CAF and gets a
-    /// `compressionFailed.<track>` health flag; the other tracks still compress.
+    /// still being written. A refused track keeps its CAF and the reason goes
+    /// in its `TrackEntry.compressionError` (cleared by a later success); the
+    /// other tracks still compress.
     /// Also repairs the two crash states: a manifest naming a CAF that was
     /// already replaced by an m4a, and a CAF left next to its finished m4a.
     public static func compressSession(_ id: UUID, in store: SessionStore, now: Date = Date(),
@@ -198,13 +208,14 @@ public enum Compressor {
         let outcome = result
         try await store.update(id) { m in
             for (i, track) in m.tracks.enumerated() {
-                if let replacement = changed[track.name] { m.tracks[i] = replacement }
+                if var replacement = changed[track.name] {
+                    replacement.compressionError = nil
+                    m.tracks[i] = replacement
+                } else if let failure = outcome.failed[track.name] {
+                    m.tracks[i].compressionError = failure.description
+                }
             }
-            let touched = Set(outcome.compressed + Array(outcome.failed.keys)).map { failureFlagPrefix + $0.rawValue }
-            m.detection.healthFlags.removeAll { touched.contains($0) }
-            for name in [TrackEntry.Name.remote, .mic] where outcome.failed[name] != nil {
-                m.detection.healthFlags.append(failureFlagPrefix + name.rawValue)
-            }
+            m.detection.healthFlags.removeAll { $0.hasPrefix(legacyFailureFlagPrefix) }
         }
         if let interruption { throw interruption }
         progress?(1)

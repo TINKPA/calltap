@@ -31,12 +31,33 @@ final class FakeSource: SnapshotSource {
     let snapshots: AsyncStream<AudioSnapshot>
     let current = Locked(AudioSnapshot(time: 0, processes: []))
     let startError = Locked<String?>(nil)
+    private let config = Locked(Config())
+
+    struct Config: Sendable {
+        var catalog = AppCatalog(apps: [], infra: [])
+        var hintSources = BrowserHintSources()
+        var onAutomationConsentNeeded: (@Sendable (String) -> Void)?
+    }
 
     init() { snapshots = AsyncStream { _ in } }
     func start() throws {
         if let message = startError.value { throw FakeError(message) }
     }
     func snapshotNow() throws -> AudioSnapshot { current.value }
+    func processesNow() throws -> [AudioProcessInfo] { current.value.processes }
+
+    var catalog: AppCatalog {
+        get { config.value.catalog }
+        set { config.mutate { $0.catalog = newValue } }
+    }
+    var hintSources: BrowserHintSources {
+        get { config.value.hintSources }
+        set { config.mutate { $0.hintSources = newValue } }
+    }
+    var onAutomationConsentNeeded: (@Sendable (String) -> Void)? {
+        get { config.value.onAutomationConsentNeeded }
+        set { config.mutate { $0.onAutomationConsentNeeded = newValue } }
+    }
 }
 
 struct FakeError: Error, LocalizedError {
@@ -52,6 +73,9 @@ final class FakeTrack: TrackRecording {
     let t0: UInt64
     let targets: TapTargets?
     let stoppedAt = Locked<UInt64?>(nil)
+    /// What `stop` reports.
+    let stats = Locked(TrackStats(duration: 0, filledSilenceSeconds: 1.5, rebuilds: 1, rebuildReasons: [.manual],
+                                  peakDB: -12))
     private let levelContinuation: AsyncStream<Double>.Continuation
     private let healthContinuation: AsyncStream<TrackHealth>.Continuation
 
@@ -67,7 +91,7 @@ final class FakeTrack: TrackRecording {
         stoppedAt.value = hostTime
         levelContinuation.finish()
         healthContinuation.finish()
-        return TrackStats(duration: 0, filledSilenceSeconds: 1.5, rebuilds: 1, rebuildReasons: [.manual], peakDB: -12)
+        return stats.value
     }
 }
 

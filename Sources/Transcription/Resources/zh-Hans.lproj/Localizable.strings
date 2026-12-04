@@ -1,0 +1,12 @@
+/* Why an engine cannot transcribe here */
+"Needs macOS 26 or later." = "需要 macOS 26 或更高版本。";
+"Not available on this Mac." = "这台 Mac 上不可用。";
+"Install %@ in System Settings › Keyboard › Dictation to transcribe it on this Mac." = "请在“系统设置 › 键盘 › 听写”中安装%@，才能在这台 Mac 上转写该语言。";
+
+/* TranscriptionError */
+"This transcription engine needs macOS %@ or later." = "此转写引擎需要 macOS %@ 或更高版本。";
+"On-device transcription does not support %@ on this Mac." = "这台 Mac 上的设备端转写不支持%@。";
+"The speech model for %@ is not installed. Download it in Settings › Transcription." = "%@的语音模型尚未安装。请在“设置 › 转写”中下载。";
+"Speech recognition is turned off for CallTap in System Settings › Privacy & Security › Speech Recognition." = "CallTap 的语音识别已在“系统设置 › 隐私与安全性 › 语音识别”中关闭。";
+"The recording could not be read: %@" = "无法读取录音：%@";
+"Speech recognition failed: %@" = "语音识别失败：%@";

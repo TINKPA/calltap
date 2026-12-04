@@ -8,7 +8,7 @@
 # What calltap gives the hook (see docs/ARCHITECTURE.md §5.8):
 #   - no arguments
 #   - the working directory is the session folder, which holds session.json,
-#     transcript.md, summary.md and the audio files
+#     transcript.md, transcript.json, summary.md and the audio files
 #   - stdin is the contents of session.json
 #   - environment:
 #       CALLTAP_SESSION_DIR  absolute path of the session folder
@@ -17,6 +17,9 @@
 #   - 120 seconds to finish; after that the hook and everything it started is
 #     stopped. The exit code and the last 4 KB of stderr are saved in
 #     session.json, so write problems to stderr and exit non-zero on failure.
+#
+# To try it on a real session from a terminal (the app bundle ships the CLI):
+#   CallTap.app/Contents/Helpers/calltap process "<session folder>" --hook ./post-session-hook.sh
 #
 # This example copies the transcript and summary into a notes folder and
 # appends one line per session to a log. Change the two paths to taste.

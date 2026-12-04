@@ -20,12 +20,15 @@ import Foundation
 /// folder again after its manifest was lost yields the same id.
 public enum LegacyImporter {
     public struct Report: Sendable, Equatable {
+        /// Folders imported (or, in a dry run, that would be).
         public var imported: Int
         /// Names of folders that look like recordings but were not imported
         /// (unrecognised name, no audio, or still being written).
         public var skipped: [String]
         /// Folders that already had a `session.json`.
         public var alreadyImported: Int = 0
+        /// Names of the folders counted in `imported`, in name order.
+        public var importedFolders: [String] = []
     }
 
     /// Display name and bundle ID for a prototype `<query>`.
@@ -54,8 +57,10 @@ public enum LegacyImporter {
         try await importFolders(in: root, resolveApp: { _ in nil })
     }
 
-    public static func importFolders(in root: URL, resolveApp: AppResolver,
-                                     now: Date = Date()) async throws -> Report {
+    /// - Parameter dryRun: read every folder and report what would be
+    ///   imported, but write nothing.
+    public static func importFolders(in root: URL, resolveApp: AppResolver, now: Date = Date(),
+                                     dryRun: Bool = false) async throws -> Report {
         let fm = FileManager.default
         let entries = try fm.contentsOfDirectory(at: root.resolvingSymlinksInPath(), includingPropertiesForKeys: [.isDirectoryKey],
                                                  options: [.skipsHiddenFiles])
@@ -79,8 +84,9 @@ public enum LegacyImporter {
                     report.alreadyImported += 1
                     continue
                 }
-                try SessionStore.writeManifest(manifest, to: manifestURL)
+                if !dryRun { try SessionStore.writeManifest(manifest, to: manifestURL) }
                 report.imported += 1
+                report.importedFolders.append(folder.lastPathComponent)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -92,8 +98,8 @@ public enum LegacyImporter {
             }
         }
         Log.library.info("""
-            legacy import: \(report.imported) imported, \(report.alreadyImported) already, \
-            \(report.skipped.count) skipped
+            legacy import\(dryRun ? " (dry run)" : "", privacy: .public): \(report.imported) imported, \
+            \(report.alreadyImported) already, \(report.skipped.count) skipped
             """)
         return report
     }

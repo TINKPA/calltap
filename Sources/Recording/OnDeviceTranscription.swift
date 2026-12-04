@@ -16,9 +16,9 @@ public enum OnDeviceTranscription {
         public var description: String {
             switch self {
             case .noEngine(let locale):
-                String(localized: "No on-device speech recognizer for \(locale) on this Mac.")
+                String(localized: "No on-device speech recognizer for \(locale) on this Mac.", bundle: .module)
             case .needsDownload(let locale):
-                String(localized: "The speech model for \(locale) is not downloaded yet. Download it in Settings › Transcription, then retry.")
+                String(localized: "The speech model for \(locale) is not downloaded yet. Download it in Settings › Transcription, then retry.", bundle: .module)
             case .unsupported(let reason):
                 reason
             }

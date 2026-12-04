@@ -93,7 +93,7 @@ extension AppCatalog {
 
     // MARK: - Tap rules
 
-    private static func families(of entry: Entry, in processes: [AudioProcessInfo]) -> [AppFamily] {
+    static func families(of entry: Entry, in processes: [AudioProcessInfo]) -> [AppFamily] {
         switch entry.tapRule {
         case .bundle: bundleFamily(entry, processes).map { [$0] } ?? []
         case .chromiumChildren, .firefoxChildren: childFamilies(entry, processes)

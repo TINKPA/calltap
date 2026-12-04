@@ -1,0 +1,6 @@
+/* Why the post-session hook could not run */
+"The hook %@ does not exist." = "钩子 %@ 不存在。";
+"The hook %@ is a folder, not a script or program." = "钩子 %@ 是文件夹，不是脚本或程序。";
+"The hook %@ is not executable. Run chmod +x on it." = "钩子 %@ 不可执行。请对它运行 chmod +x。";
+"The hook %@ could not be started. A script needs a first line such as #!/bin/sh." = "无法启动钩子 %@。脚本的第一行需要类似 #!/bin/sh。";
+"The hook %@ could not be started: %@." = "无法启动钩子 %1$@：%2$@。";
