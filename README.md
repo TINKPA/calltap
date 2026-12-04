@@ -19,8 +19,18 @@ related to other repositories that use the name "calltap".
 
 ## Screenshots
 
-_Screenshots of the menu bar, the Ask panel and the Library window will be
-added with the first release._
+Sample data only (made-up calls with synthetic voices).
+
+| | English | 简体中文 |
+|---|---|---|
+| Menu bar, while recording | <img src="docs/screenshots/menu-en.png" width="300" alt="Menu bar extra while recording"> | <img src="docs/screenshots/menu-zh-Hans.png" width="300" alt="菜单栏，录音中"> |
+| Ask panel (Record and ask) | <img src="docs/screenshots/prompt-ask-en.png" width="388" alt="Ask panel with Keep, Don't Record and Never for This App"> | <img src="docs/screenshots/prompt-ask-zh-Hans.png" width="388" alt="询问面板"> |
+| Library: player, summary, transcript | <img src="docs/screenshots/library-en.png" width="400" alt="Library window with a summarized session"> | <img src="docs/screenshots/library-zh-Hans.png" width="400" alt="资料库窗口"> |
+| Settings › Permissions | <img src="docs/screenshots/settings-permissions-en.png" width="320" alt="Settings, Permissions tab"> | <img src="docs/screenshots/settings-permissions-zh-Hans.png" width="320" alt="设置 › 权限"> |
+| Welcome | <img src="docs/screenshots/onboarding-en.png" width="300" alt="Welcome window, first page"> | <img src="docs/screenshots/onboarding-zh-Hans.png" width="300" alt="欢迎窗口"> |
+
+The permission badges show what macOS reported on the test Mac (an
+unsigned build, so nothing had been asked yet).
 
 ## Requirements
 
