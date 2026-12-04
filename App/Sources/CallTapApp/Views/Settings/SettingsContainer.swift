@@ -24,7 +24,7 @@ struct SettingsContainer: View {
                 pane(tab)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
-                    .accessibilityIdentifier("settings.\(tab.rawValue)")
+                    .accessibilityContainer("settings.\(tab.rawValue)")
             }
         }
         .frame(width: 640, height: 600)

@@ -42,8 +42,7 @@ struct PermissionRow: View {
                 .accessibilityIdentifier("permission.\(item.id).status")
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("permission.\(item.id)")
+        .accessibilityContainer("permission.\(item.id)")
     }
 
     static func title(_ action: PermissionAction, item: PermissionItem) -> String {

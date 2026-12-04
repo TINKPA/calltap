@@ -114,7 +114,10 @@ struct MenuBarView: View {
                     Text(state.status.title)
                         .lineLimit(1)
                     if let start = state.status.startedAt {
-                        Text("· " + Formatters.clock(state.now.timeIntervalSince(start)))
+                        Text(verbatim: "·")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(Formatters.clock(state.now.timeIntervalSince(start)))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("menu.timer")
@@ -135,8 +138,7 @@ struct MenuBarView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 2)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("menu.status")
+        .accessibilityContainer("menu.status")
     }
 
     private var subtitle: String {
@@ -204,7 +206,7 @@ struct MenuBarView: View {
                     warningLabel(error)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .accessibilityIdentifier("menu.lastError")
+                        .accessibilityCombined("menu.lastError")
                 }
             }
             .padding(.top, 6)
@@ -287,7 +289,10 @@ struct RecentSessionRow: View {
                 Text(item.title).lineLimit(1)
                 HStack(spacing: 4) {
                     Text(Formatters.listDate(item.startedAt))
-                    if let d = item.duration { Text("· " + Formatters.duration(d)) }
+                    if let d = item.duration {
+                        Text(verbatim: "·").accessibilityHidden(true)
+                        Text(Formatters.duration(d))
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

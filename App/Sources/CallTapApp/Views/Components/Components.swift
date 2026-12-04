@@ -223,3 +223,18 @@ struct DownloadProgressBar: View {
         return min(1, max(0, fraction)).formatted(.percent.precision(.fractionLength(0)))
     }
 }
+
+extension View {
+    /// Names a container for UI tests and assistive apps. A bare
+    /// `accessibilityIdentifier` on a stack is copied onto every child,
+    /// replacing the children's own identifiers (a footer button reported its
+    /// page's id); `.contain` makes the container one element of its own.
+    func accessibilityContainer(_ identifier: String) -> some View {
+        accessibilityElement(children: .contain).accessibilityIdentifier(identifier)
+    }
+
+    /// One element read as a whole (a label with its icon), with an identifier.
+    func accessibilityCombined(_ identifier: String) -> some View {
+        accessibilityElement(children: .combine).accessibilityIdentifier(identifier)
+    }
+}

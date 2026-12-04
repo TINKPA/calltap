@@ -52,7 +52,7 @@
 "CallTap may not be allowed to record system audio. Turn on CallTap in System Settings › Privacy & Security › Screen & System Audio Recording. This recording will be kept." = "CallTap may not be allowed to record system audio. Turn on CallTap in System Settings › Privacy & Security › Screen & System Audio Recording. This recording will be kept.";
 "CallTap notices when you are on a call and records both sides as separate tracks. Transcripts and summaries are made on this Mac; nothing is uploaded." = "CallTap notices when you are on a call and records both sides as separate tracks. Transcripts and summaries are made on this Mac; nothing is uploaded.";
 "CallTap only records apps on this list. Chat apps start when they play sound and use the microphone; meeting apps also start on the microphone alone." = "CallTap only records apps on this list. Chat apps start when they play sound and use the microphone; meeting apps also start on the microphone alone.";
-"CallTap records the other side from the call app's sound. macOS cannot report whether this is allowed, so CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test." = "CallTap records the other side from the call app's sound. macOS cannot report whether this is allowed, so CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test.";
+"CallTap records the other side from the call app's sound. To be sure it works, CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test." = "CallTap records the other side from the call app's sound. To be sure it works, CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test.";
 "CallTap records your side of the call from the microphone. It never changes your microphone's settings." = "CallTap records your side of the call from the microphone. It never changes your microphone's settings.";
 "CallTap will not record until you turn detection back on." = "CallTap will not record until you turn detection back on.";
 "Calls you record appear here." = "Calls you record appear here.";
@@ -211,7 +211,7 @@
 "Recordings folder" = "Recordings folder";
 "Records calls and asks whether to keep them." = "Records calls and asks whether to keep them.";
 "Records calls automatically." = "Records calls automatically.";
-"Records the other side from the call app's sound. macOS cannot report this permission, so CallTap checks it by recording a short quiet tone." = "Records the other side from the call app's sound. macOS cannot report this permission, so CallTap checks it by recording a short quiet tone.";
+"Records the other side from the call app's sound. When macOS does not say whether it is allowed, Run Test checks by recording a short quiet tone." = "Records the other side from the call app's sound. When macOS does not say whether it is allowed, Run Test checks by recording a short quiet tone.";
 "Records your side of the call." = "Records your side of the call.";
 "Record…" = "Record…";
 "Remove" = "Remove";
@@ -341,3 +341,8 @@
 "The other side's track was not compressed: %@" = "The other side's track was not compressed: %@";
 "Your track is empty." = "Your track is empty.";
 "Your track was not compressed: %@" = "Your track was not compressed: %@";
+
+"To do: %@" = "To do: %@";
+"Done: %@" = "Done: %@";
+
+"Almost done" = "Almost done";

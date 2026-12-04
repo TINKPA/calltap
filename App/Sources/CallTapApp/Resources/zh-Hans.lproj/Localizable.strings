@@ -52,7 +52,7 @@
 "CallTap may not be allowed to record system audio. Turn on CallTap in System Settings › Privacy & Security › Screen & System Audio Recording. This recording will be kept." = "CallTap 可能没有录制系统音频的权限。请在“系统设置”›“隐私与安全性”›“录屏与系统录音”中打开 CallTap。这段录音会被保留。";
 "CallTap notices when you are on a call and records both sides as separate tracks. Transcripts and summaries are made on this Mac; nothing is uploaded." = "CallTap 会在你通话时自动察觉，并把双方分别录成两条音轨。转写和摘要都在这台 Mac 上完成，不会上传任何内容。";
 "CallTap only records apps on this list. Chat apps start when they play sound and use the microphone; meeting apps also start on the microphone alone." = "CallTap 只录制列表中的应用。聊天应用在同时播放声音并使用麦克风时开始录音；会议应用只用麦克风也会开始。";
-"CallTap records the other side from the call app's sound. macOS cannot report whether this is allowed, so CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test." = "CallTap 从通话应用的声音中录下对方。macOS 无法告知是否已允许，因此 CallTap 会播放一段很轻的提示音，检查能否听到它。测试期间 macOS 会请求权限。";
+"CallTap records the other side from the call app's sound. To be sure it works, CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test." = "CallTap 从通话应用的声音中录下对方。为确认可以录到，CallTap 会播放一段很轻的提示音，检查能否听到它。测试期间 macOS 会请求权限。";
 "CallTap records your side of the call from the microphone. It never changes your microphone's settings." = "CallTap 通过麦克风录下你这一方，绝不会更改麦克风的设置。";
 "CallTap will not record until you turn detection back on." = "重新打开侦测之前，CallTap 不会录音。";
 "Calls you record appear here." = "录下的通话会显示在这里。";
@@ -211,7 +211,7 @@
 "Recordings folder" = "录音文件夹";
 "Records calls and asks whether to keep them." = "录下通话，并询问是否保留。";
 "Records calls automatically." = "自动录下通话。";
-"Records the other side from the call app's sound. macOS cannot report this permission, so CallTap checks it by recording a short quiet tone." = "从通话应用的声音中录下对方。macOS 无法报告此权限，因此 CallTap 通过录制一段轻微的提示音来检查。";
+"Records the other side from the call app's sound. When macOS does not say whether it is allowed, Run Test checks by recording a short quiet tone." = "从通话应用的声音中录下对方。若 macOS 未告知是否已允许，可点按“运行测试”，录一段轻微的提示音来检查。";
 "Records your side of the call." = "录下你这一方的声音。";
 "Record…" = "录音…";
 "Remove" = "移除";
@@ -341,3 +341,8 @@
 "The other side's track was not compressed: %@" = "对方的音轨没有压缩：%@";
 "Your track is empty." = "你的音轨是空的。";
 "Your track was not compressed: %@" = "你的音轨没有压缩：%@";
+
+"To do: %@" = "待办：%@";
+"Done: %@" = "已完成：%@";
+
+"Almost done" = "即将完成";

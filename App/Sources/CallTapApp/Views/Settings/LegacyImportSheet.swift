@@ -84,8 +84,7 @@ struct LegacyImportSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("legacyImport.details")
+                    .accessibilityContainer("legacyImport.details")
                 }
             }
             if case .preview(let preview) = state.phase, !preview.isEmpty, state.isOtherFolder {

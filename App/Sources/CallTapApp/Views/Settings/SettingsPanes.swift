@@ -71,7 +71,7 @@ struct GeneralPane: View {
                     }
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("general.switchNotice")
+                    .accessibilityCombined("general.switchNotice")
                 }
             }
 
@@ -85,6 +85,7 @@ struct GeneralPane: View {
                     }
                 }
                 .disabled(launchAtLogin?.status == .unavailable)
+                .accessibilityLabel(L("Launch at login"))
                 .accessibilityIdentifier("general.launchAtLogin")
                 if let item = launchAtLogin {
                     LabeledContent(L("Status")) {
@@ -136,6 +137,7 @@ struct AppsPane: View {
             Section {
                 ForEach(catalogApps) { entry in
                     Toggle(isOn: enabled(entry.id)) { AppEntryLabel(entry: entry) }
+                        .accessibilityLabel(entry.name)
                         .accessibilityIdentifier("apps.toggle.\(entry.id)")
                 }
             } header: {
@@ -237,6 +239,7 @@ struct BrowsersPane: View {
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityLabel(L("Read tab addresses"))
                 .accessibilityIdentifier("browsers.appleEvents")
                 Toggle(isOn: $settings.browserAccessibilityHints) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -245,6 +248,7 @@ struct BrowsersPane: View {
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityLabel(L("Better browser detection"))
                 .accessibilityIdentifier("browsers.accessibility")
             } header: {
                 Text(L("Meetings in the browser"))
@@ -420,7 +424,7 @@ struct HookPane: View {
         case .failed(let message):
             Label(message, systemImage: "xmark.circle.fill")
                 .foregroundStyle(.red)
-                .accessibilityIdentifier("hook.result")
+                .accessibilityCombined("hook.result")
         case .finished(let status):
             VStack(alignment: .leading, spacing: 6) {
                 let ok = !status.timedOut && status.exitCode == 0
@@ -438,8 +442,7 @@ struct HookPane: View {
                     .background(.background.secondary, in: RoundedRectangle(cornerRadius: 6))
                 }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("hook.result")
+            .accessibilityContainer("hook.result")
         }
     }
 
@@ -463,7 +466,7 @@ struct UpdatesPane: View {
         Form {
             Section {
                 LabeledContent(L("Version"), value: version)
-                    .accessibilityIdentifier("updates.version")
+                    .accessibilityContainer("updates.version")
                 Toggle(L("Check for updates automatically"),
                        isOn: Binding(get: { automaticChecks }, set: { setAutomaticChecks($0) }))
                     .accessibilityIdentifier("updates.automatic")

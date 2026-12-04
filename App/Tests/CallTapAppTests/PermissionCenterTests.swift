@@ -72,6 +72,36 @@ final class FakeProbes: PermissionProbing {
         #expect(c.item(.microphone)?.status == .allowed)
     }
 
+    /// Every Allow… / Run Test / Download / Turn On button of every row reaches
+    /// the matching system call. The manual UI pass never presses them (they
+    /// raise system prompts), so this is where their wiring is checked.
+    @Test(arguments: [SampleData.PermissionPreset.fresh, .denied, .edge])
+    func everyActionButtonReachesTheSystem(_ preset: SampleData.PermissionPreset) async {
+        let probes = FakeProbes(SampleData.readings(preset))
+        let c = center(probes)
+        await c.refresh()
+        let expected = ["microphone": "mic", "systemAudio": "selfTest", "notifications": "notifications",
+                        "speechRecognition": "speech", "accessibility": "accessibility", "speechModel": "download"]
+        var pressed = 0
+        for item in c.items {
+            for action in item.actions where action != .openSettings && action != .openApp {
+                let before = probes.requested.count
+                let loginBefore = probes.readings.loginItem
+                await c.perform(action, on: item.kind)
+                pressed += 1
+                let call = probes.requested.dropFirst(before).first
+                if case .automation(let id) = item.kind {
+                    #expect(call == "automation." + id, "\(item.id) \(action)")
+                } else if item.kind == .launchAtLogin {
+                    #expect(loginBefore != .enabled && probes.readings.loginItem == .enabled)
+                } else {
+                    #expect(call == expected[item.id], "\(item.id) \(action)")
+                }
+            }
+        }
+        #expect(pressed > 0)
+    }
+
     @Test func selfTestIsRememberedAcrossInstances() async {
         let probes = FakeProbes(SampleData.readings(.fresh))
         let c = center(probes)

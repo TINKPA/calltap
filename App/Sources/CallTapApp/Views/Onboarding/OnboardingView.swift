@@ -53,6 +53,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             page
+                .accessibilityContainer("onboarding.\(state.step.identifier)")
                 .padding(.horizontal, 48)
                 .padding(.top, 36)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -62,7 +63,6 @@ struct OnboardingView: View {
                 .padding(.vertical, 14)
         }
         .frame(width: 600, height: 560)
-        .accessibilityIdentifier("onboarding.\(state.step.identifier)")
     }
 
     // MARK: Pages
@@ -97,7 +97,7 @@ struct OnboardingView: View {
                            message: L("CallTap records your side of the call from the microphone. It never changes your microphone's settings."))
         case .systemAudio:
             OnboardingPage(symbol: "speaker.wave.2.fill", tint: .red, title: L("The other side's audio"),
-                           message: L("CallTap records the other side from the call app's sound. macOS cannot report whether this is allowed, so CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test.")) {
+                           message: L("CallTap records the other side from the call app's sound. To be sure it works, CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test.")) {
                 SystemAudioTestCard(item: state.item(.systemAudio), record: state.lastSelfTest,
                                     running: state.selfTestRunning, perform: actions.perform)
             }
@@ -137,7 +137,11 @@ struct OnboardingView: View {
                 }
             }
         case .done:
-            OnboardingPage(symbol: "checkmark.circle.fill", tint: .green, title: L("You're all set"),
+            let missing = state.permissions.contains(where: \.blocksRecording)
+            // Not "all set" while recording cannot work yet: say so in the title too.
+            OnboardingPage(symbol: missing ? "exclamationmark.circle.fill" : "checkmark.circle.fill",
+                           tint: missing ? .orange : .green,
+                           title: missing ? L("Almost done") : L("You're all set"),
                            message: L("CallTap lives in the menu bar. It starts listening for calls now.")) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(state.permissions.filter { $0.requirement == .required }) { item in
@@ -146,9 +150,9 @@ struct OnboardingView: View {
                             Spacer()
                             StatusBadge(status: item.status, label: item.statusLabel)
                         }
-                        .accessibilityIdentifier("onboarding.summary.\(item.id)")
+                        .accessibilityContainer("onboarding.summary.\(item.id)")
                     }
-                    if state.permissions.contains(where: \.blocksRecording) {
+                    if missing {
                         Label(L("Recording will not work until the missing permissions are allowed. You can fix them any time in Settings › Permissions."),
                               systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
@@ -163,6 +167,7 @@ struct OnboardingView: View {
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityLabel(L("Check for updates automatically"))
                     .accessibilityIdentifier("onboarding.automaticUpdates")
                 }
             }
@@ -312,8 +317,7 @@ struct SystemAudioTestCard: View {
                 }
                 Spacer(minLength: 0)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("onboarding.systemAudio.result")
+            .accessibilityCombined("onboarding.systemAudio.result")
             HStack {
                 Spacer()
                 if case .silent? = record?.outcome {

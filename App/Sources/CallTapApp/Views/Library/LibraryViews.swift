@@ -32,7 +32,7 @@ struct LibraryView<Detail: View>: View {
                 SessionRow(item: item)
                     .tag(item.id)
                     .contextMenu { SessionActionsMenu(actions: rowActions(item.id)) }
-                    .accessibilityIdentifier("library.row.\(item.id.uuidString)")
+                    .accessibilityContainer("library.row.\(item.id.uuidString)")
             }
         }
         .listStyle(.sidebar)
@@ -41,10 +41,11 @@ struct LibraryView<Detail: View>: View {
             if let loadError {
                 ContentUnavailableView(L("Can't Read the Library"), systemImage: "exclamationmark.triangle",
                                        description: Text(loadError))
+                    .accessibilityContainer("library.loadError")
             } else if hasLoaded && items.isEmpty {
                 ContentUnavailableView(L("No Recordings"), systemImage: "waveform",
                                        description: Text(L("Calls you record appear here.")))
-                    .accessibilityIdentifier("library.empty")
+                    .accessibilityContainer("library.empty")
             } else if !search.isEmpty && filtered.isEmpty {
                 ContentUnavailableView.search(text: search)
             }
@@ -75,7 +76,10 @@ struct SessionRow: View {
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     Text(Formatters.listDate(item.startedAt))
-                    if let d = item.duration { Text("· " + Formatters.duration(d)) }
+                    if let d = item.duration {
+                        Text(verbatim: "·").accessibilityHidden(true)
+                        Text(Formatters.duration(d))
+                    }
                 }
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -192,10 +196,10 @@ struct SessionDetailView: View {
                     .accessibilityIdentifier("detail.title")
                 HStack(spacing: 6) {
                     Text(item.app)
-                    Text(verbatim: "·")
+                    Text(verbatim: "·").accessibilityHidden(true)
                     Text(item.startedAt.formatted(date: .long, time: .shortened))
                     if let d = item.duration {
-                        Text(verbatim: "·")
+                        Text(verbatim: "·").accessibilityHidden(true)
                         Text(Formatters.duration(d))
                     }
                 }
@@ -204,7 +208,7 @@ struct SessionDetailView: View {
                     Label(L("Microphone: \(device)"), systemImage: "mic")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("detail.inputDevice")
+                        .accessibilityCombined("detail.inputDevice")
                 }
                 ProcessingBadge(state: item.processing)
                     .padding(.top, 2)
@@ -254,7 +258,7 @@ struct SessionDetailView: View {
                             Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
                         }
                         .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("detail.transcriptFailed")
+                        .accessibilityCombined("detail.transcriptFailed")
                         Button(L("Transcribe Again"), action: retranscribe)
                             .accessibilityIdentifier("detail.retranscribe")
                     }
@@ -328,8 +332,7 @@ struct TwoTrackPlayerView: View {
         }
         .padding(14)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("player")
+        .accessibilityContainer("player")
     }
 
     private func trackControls(_ track: TwoTrackPlayer.Track) -> some View {
@@ -387,9 +390,11 @@ struct SummaryCard: View {
                                 .foregroundStyle(.secondary)
                                 .frame(width: 12)
                                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                                .accessibilityHidden(true)
                             Text(item.text)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .textSelection(.enabled)
+                                .accessibilityLabel(Self.spoken(item))
                         }
                     }
                 }
@@ -398,8 +403,16 @@ struct SummaryCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("detail.summary")
+        .accessibilityContainer("detail.summary")
+    }
+
+    /// Action items say whether they are done; the box itself is decoration.
+    static func spoken(_ item: SummaryDocument.Item) -> String {
+        switch item.done {
+        case nil: item.text
+        case false?: L("To do: \(item.text)")
+        case true?: L("Done: \(item.text)")
+        }
     }
 
     static func symbol(_ item: SummaryDocument.Item) -> String {
@@ -451,6 +464,6 @@ struct TranscriptView: View {
                 .accessibilityIdentifier("transcript.line.\(line.id)")
             }
         }
-        .accessibilityIdentifier("detail.transcript")
+        .accessibilityContainer("detail.transcript")
     }
 }

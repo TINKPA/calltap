@@ -94,7 +94,7 @@ enum PermissionMapper {
     static func systemAudio(preflight: SystemAudioPermission.Status, lastTest: SelfTestRecord?,
                             running: Bool) -> PermissionItem {
         var item = PermissionItem(kind: .systemAudio, title: L("System Audio Recording"),
-                                  reason: L("Records the other side from the call app's sound. macOS cannot report this permission, so CallTap checks it by recording a short quiet tone."),
+                                  reason: L("Records the other side from the call app's sound. When macOS does not say whether it is allowed, Run Test checks by recording a short quiet tone."),
                                   symbol: "speaker.wave.2.fill", requirement: .required, status: .unknown,
                                   actions: [.runTest], settingsPane: .systemAudio)
         if let lastTest { item.detail = describe(lastTest) }

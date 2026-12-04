@@ -89,8 +89,7 @@ struct PromptPanelView: View {
         .padding(14)
         .frame(width: Self.width)
         .modifier(PanelBackground(opaque: opaque))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("prompt.panel")
+        .accessibilityContainer("prompt.panel")
     }
 
     private func subtitle(now: Date) -> String {
