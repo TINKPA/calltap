@@ -1,59 +1,184 @@
-# calltap — 进程级通话录音
+# CallTap
 
-在打电话的这台 Mac 上,把通话**对方的声音**和**自己的麦克风**分两轨录下来,供逐字稿 / 存档。
-Core Audio 进程 tap 录对方(进程输出),AVAudioEngine 录本机麦;本地看板自动起停、可试听。常驻后台。
+[简体中文](README.zh-Hans.md)
 
-> 代码仓(本文件)在 `~/Developer/calltap` + GitHub(`TINKPA/calltap`,私有)。
-> 系统的"家"在 `~/Documents/20_Areas/Call_Recording/`(PARA Area);录音是 user data,
-> 存那儿的 `recordings/`(iCloud)。本仓用 `code` 软链挂在那个 Area 下。
+CallTap is a macOS menu bar app that notices when you are on a call and
+records it as two aligned tracks: the other side, taken from the calling
+app's own audio output, and your side, from the microphone. After the call it
+transcribes both tracks on your Mac, labels them **Me** and **Them**, and
+writes a short summary with Apple's on-device model. Nothing leaves your Mac.
 
-## 组成
+It works with FaceTime (including iPhone calls relayed to the Mac), Zoom,
+Teams, WeChat, WhatsApp, Slack huddles, meetings in Chrome, Edge, Arc, Brave
+and Safari, and any app you add yourself.
 
-| 件 | 文件 | 说明 |
-|----|------|------|
-| 引擎 | `calltap.swift` → 编译出 `calltap` | `list` / `record <app>` / `watch <app>`;tap 对方输出 + 录本机麦,分轨 `remote.caf`/`mic.caf` |
-| 看板 | `calltap_dash.py` | 本地 web <http://127.0.0.1:7788>,轮询 `calltap list` 自动判断通话起止、起停录音 |
-| 常驻 | `com.danieltang.calltap-dash.plist` | 模板;实体在 `~/Library/LaunchAgents/`。开机自启 + KeepAlive + 起来即监听 |
+Free and open source under the [MIT License](LICENSE). This project is not
+related to other repositories that use the name "calltap".
 
-二进制 `calltap` 不进 git(`.gitignore`),用 `swiftc` 现编;看板用 `__file__` 定位同目录的二进制。
-录音写到 `~/CallTap`(该路径是软链 → Area 的 `recordings/`,所以引擎里写死 `~/CallTap` 也落在 iCloud)。
+## Screenshots
 
-**压缩**:引擎录的是 48 kHz Float32 CAF(一小时两路约 2.8 GB)。看板后台每 60 秒扫一遍,
-`.caf` 静止满 2 分钟(已收尾)的目录转成 AAC `remote.m4a`(双声道 96k)/ `mic.m4a`(单声道 64k),
-约 70 MB/小时;ffprobe 核对时长一致后 `.caf` 挪进废纸篓(`<目录>__<轨>.caf`),失败则保留 caf 并记日志。
-看板读取优先 `.m4a`,没有再用 `.caf`。
+_Screenshots of the menu bar, the Ask panel and the Library window will be
+added with the first release._
 
-## 检测规则
+## Requirements
 
-- **起录** = 有进程占麦 **且** 有白名单通话 app(`COMMS`:FaceTime/avconferenced、微信/xinWeChat、Zoom…)在出声。
-- **只录白名单 app**(`chosen = comms`),不"见声就录"。
-- 白名单 app 占麦**或**出声即算在通话(FaceTime 通话时 OUT 常是 `-`、会议全员静音时也没 OUT);但微信等有语音输入/语音消息的聊天 app(`NEED_OUT`)必须在**出声**才起录,只占麦不算(11-06~11-21 因语音输入误录 32 段空"通话")。
-- tap 目标:FaceTime=`avconferenced`、微信=`xinWeChat`、Zoom=`us.zoom.xos`(实测均有效)。
-- `mic` 轨在切耳机/内置设备时自动重连续录(监听 `AVAudioEngineConfigurationChange` + 写入心跳重试);`remote` 轨不受设备切换影响。
+| Feature | macOS |
+|---|---|
+| Recording | 14.4 or later |
+| Transcription (on-device `SpeechAnalyzer`) | 26 or later; on 14.4–15 only languages whose dictation model you installed |
+| Summaries (Apple Foundation Models) | 26 or later, with Apple Intelligence turned on |
 
-## 操作
+Older systems still record; the features they lack show "needs macOS 26" in
+Settings.
 
-```bash
-# 状态 / 日志
-curl -s http://127.0.0.1:7788/api/state
-tail -f ~/Library/Logs/calltap-dash.log
+## Install
 
-# 改代码后重编(注意:重编变签名,可能要重授 TCC)
-cd ~/Developer/calltap && swiftc -O calltap.swift -o calltap
+**Disk image.** Download `CallTap-<version>.dmg` from
+[Releases](https://github.com/tinkpa/calltap/releases), open it and drag
+CallTap into Applications. Open it from Applications, not from the disk image
+or Downloads.
 
-# 重启常驻(KeepAlive 下 pkill 会被拉起,要走 launchctl)
-launchctl bootout   gui/$(id -u)/com.danieltang.calltap-dash
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.danieltang.calltap-dash.plist
+**Homebrew.**
+
+```sh
+brew install --cask tinkpa/tap/calltap
 ```
 
-## 坑
+CallTap is not in the official Homebrew cask repository, which only takes
+notarized apps; the fully qualified name above adds and trusts our tap.
 
-- **裸二进制 TCC**:`calltap` 是 adhoc/linker-signed,每次 `swiftc` 重编 cdhash 变,"系统音频录制/麦克风"授权会失效,下一通需重授(录到静音即此)。根治:打包成带稳定自签名的 .app。
-- **端口占用**:手动起过 `calltap_dash.py` 占着 7788 时,launchd 这份会 `Address already in use` 崩溃重启;重启前 `lsof -nP -iTCP:7788 -sTCP:LISTEN` 查清。
-- **新机部署**:clone 本仓 → `swiftc` 编译 → 建 `~/CallTap` 软链指向 Area 的 `recordings/` → 装 LaunchAgent。
-- 删文件一律 `mv ~/.Trash/`,不用 `rm`。
+### First launch: Open Anyway
 
-## 待办
+CallTap is signed with the project's own certificate but is not notarized by
+Apple (that needs a paid developer account), so macOS blocks the first launch.
+**On macOS 15 and later, right-click › Open no longer gets past this.** Do this
+once:
 
-- 接转写:录完把两轨送 Seed-ASR(`speech-to-text` skill),天然分"我/对方",按时间轴合成逐字稿,落进 Life_Logging。
-- (可选)打包签名 .app 根治 TCC;实时电平条(需 calltap 周期输出 RMS)。
+1. Open CallTap from Applications. macOS says it cannot verify the app. Click
+   **Done** (not Move to Trash).
+2. Open **System Settings › Privacy & Security** and scroll to the Security
+   section. Click **Open Anyway** next to the CallTap message. The button is
+   there for about an hour after step 1.
+3. Enter your password, then click **Open**.
+
+Updates, from inside the app or with `brew upgrade`, are signed with the same
+certificate, so they open without this step and keep your permissions.
+[docs/INSTALL.md](docs/INSTALL.md) has the details and a Terminal alternative.
+
+## Permissions
+
+CallTap asks for each permission when it first needs it.
+
+| Permission | Why | Where to change it |
+|---|---|---|
+| Microphone | Records your side of the call | Privacy & Security › Microphone |
+| System Audio Recording | Records the other side from the call app's output (a Core Audio process tap) | Privacy & Security › Screen & System Audio Recording |
+| Notifications | Tells you when a call is being recorded if the CallTap panel cannot be shown | Notifications |
+| Speech Recognition | Only asked if macOS requires it for on-device transcription | Privacy & Security › Speech Recognition |
+| Automation (per browser, optional) | Reads tab addresses to tell a meeting from a video | Privacy & Security › Automation |
+| Accessibility (optional) | "Better browser detection": reads window titles, also for Firefox | Privacy & Security › Accessibility |
+
+macOS gives no way to read the System Audio Recording permission. If it is
+off, the other side records as silence; CallTap notices a remote track that
+stays exactly silent while the app is playing audio, warns you once, and keeps
+that recording.
+
+## How it works
+
+**Detection.** CallTap watches which processes use the microphone and which
+play audio, about once a second. A recording starts when some app other than
+CallTap uses the mic and an app from the call catalog is in a call for 1.5
+seconds:
+
+- Call and meeting apps (FaceTime, Zoom, Teams…) count as soon as they use the
+  mic, because a muted meeting may play nothing.
+- Chat apps with voice messages or dictation (WeChat, WhatsApp, Telegram,
+  Feishu/Lark, DingTalk) count only when they also play audio, so a voice
+  message does not start a recording.
+- Browsers count when their own audio processes use the mic and play audio
+  for 3 seconds, or sooner when the browser reports a live WebRTC connection.
+- Apps not in the catalog never start a recording. Add your own in Settings ›
+  Apps.
+
+The recording stops 6 seconds after the app stops using the mic and playing
+audio. Recordings shorter than 20 seconds go to the Trash.
+
+**Start modes.** *Ask* (default): recording starts at once, so the first
+words are kept, and a small panel offers Keep, Don't record, or Never for this
+app; no answer in 5 seconds keeps it. *Auto* records without asking. *Manual*
+only offers a Record button.
+
+**After the call.** Each call gets a folder in your library (default
+`~/Documents/CallTap`, changeable in Settings):
+
+```
+2026-12-03 1403 Zoom/
+├── remote.m4a      the other side
+├── mic.m4a         you
+├── session.json    times, devices, detection details, step results
+├── transcript.md   Me / Them, interleaved by time
+└── summary.md      title, key points, action items
+```
+
+Audio is written as CAF while recording (safe if the Mac crashes) and turned
+into AAC once the call is over. Transcription and the summary run in the
+background and pause while another call is being recorded. Old files are
+moved to the Trash, never deleted.
+
+**Post-session hook.** Settings › Hook can run one script of yours after each
+session, to file transcripts elsewhere or notify another tool. It runs in the
+session folder with `session.json` on stdin and `CALLTAP_SESSION_DIR`,
+`CALLTAP_SESSION_ID` and `CALLTAP_EVENT=session.finished` in its environment.
+
+**Command-line helper.** The app bundle contains a debugging tool:
+
+```sh
+/Applications/CallTap.app/Contents/Helpers/calltap list      # processes using audio right now
+/Applications/CallTap.app/Contents/Helpers/calltap catalog   # the built-in call app catalog
+```
+
+## Known limits
+
+- **A browser is recorded as a whole.** Tapping a browser records every tab
+  that plays sound, not only the meeting tab. Pause other tabs during a call.
+- **Firefox** detection and recording are untested.
+- **Transcription needs macOS 26** for most languages. On macOS 14.4–15 it
+  works only for languages whose on-device dictation model is installed
+  (usually English). There is no automatic language detection: pick the
+  language in Settings, or per session.
+- **One speaker label per side.** Several people on the remote side are all
+  "Them".
+- **Consent is your responsibility.** Recording laws differ by country and
+  state; some require everyone on the call to agree. Read
+  [docs/CONSENT.md](docs/CONSENT.md). CallTap does not announce itself to the
+  other side.
+
+## Privacy
+
+No accounts, no analytics, no cloud. The only network traffic is the update
+check, which you opt into, and Apple's own download of the speech model. See
+[docs/PRIVACY.md](docs/PRIVACY.md).
+
+## Build from source
+
+```sh
+git clone https://github.com/tinkpa/calltap.git && cd calltap
+swift test
+Packaging/build-app.sh --dev --install    # ~/Applications/CallTap Dev.app, ad-hoc signed
+```
+
+An ad-hoc signed build gets a new identity on every build, so macOS asks for
+permissions again each time; [docs/SIGNING.md](docs/SIGNING.md) shows how to
+sign dev builds with a local certificate instead.
+[CONTRIBUTING.md](docs/CONTRIBUTING.md) covers the code layout and how to
+report a detection problem.
+
+## Documentation
+
+- [Install and troubleshooting](docs/INSTALL.md)
+- [Privacy](docs/PRIVACY.md)
+- [Recording consent](docs/CONSENT.md)
+- [Signing and releases](docs/SIGNING.md)
+- [Contributing](docs/CONTRIBUTING.md)
+- [Third-party software](docs/THIRD_PARTY.md)
+- [Architecture](docs/ARCHITECTURE.md)
