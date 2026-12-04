@@ -5,8 +5,9 @@ look up. Laws change and differ by place; check the rules that apply to you
 and to everyone on the call. **You are responsible for how you use CallTap.**
 
 CallTap does not announce itself to the other side, and it starts recording
-when it detects a call. Ask mode, the default, lets you discard a recording
-right away; Manual mode records only when you click Record.
+when it detects a call. "Record and ask", the default, lets you discard a
+recording right away with **Don't Record**; "Only show a prompt" records only
+when you click **Record** (Settings › General › When a call starts).
 
 ## One-party and all-party consent
 

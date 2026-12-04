@@ -10,7 +10,9 @@ writes a short summary with Apple's on-device model. Nothing leaves your Mac.
 
 It works with FaceTime (including iPhone calls relayed to the Mac), Zoom,
 Teams, WeChat, WhatsApp, Slack huddles, meetings in Chrome, Edge, Arc, Brave
-and Safari, and any app you add yourself.
+and Safari, and any app you add yourself. FaceTime and Zoom are verified on
+real calls; the other catalog entries are marked unverified until someone
+confirms them (`calltap catalog` lists which).
 
 Free and open source under the [MIT License](LICENSE). This project is not
 related to other repositories that use the name "calltap".
@@ -67,16 +69,18 @@ certificate, so they open without this step and keep your permissions.
 
 ## Permissions
 
-CallTap asks for each permission when it first needs it.
+Setup asks for Microphone, System Audio Recording and Notifications. The
+optional ones are asked for only when the feature that needs them runs or is
+turned on. Settings › Permissions shows the state of each one.
 
 | Permission | Why | Where to change it |
 |---|---|---|
 | Microphone | Records your side of the call | Privacy & Security › Microphone |
 | System Audio Recording | Records the other side from the call app's output (a Core Audio process tap) | Privacy & Security › Screen & System Audio Recording |
-| Notifications | Tells you when a call is being recorded if the CallTap panel cannot be shown | Notifications |
+| Notifications (optional) | Tells you when a transcript or summary is ready | Notifications |
 | Speech Recognition | Only asked if macOS requires it for on-device transcription | Privacy & Security › Speech Recognition |
-| Automation (per browser, optional) | Reads tab addresses to tell a meeting from a video | Privacy & Security › Automation |
-| Accessibility (optional) | "Better browser detection": reads window titles, also for Firefox | Privacy & Security › Accessibility |
+| Automation (per browser, optional) | Reads tab addresses to tell a meeting from a video; asked the first time a browser looks like a meeting (Settings › Browsers › Read tab addresses) | Privacy & Security › Automation |
+| Accessibility (optional) | Settings › Browsers › Better browser detection (off by default): reads window titles, also for Firefox | Privacy & Security › Accessibility |
 
 macOS gives no way to read the System Audio Recording permission. If it is
 off, the other side records as silence; CallTap notices a remote track that
@@ -101,12 +105,14 @@ seconds:
   Apps.
 
 The recording stops 6 seconds after the app stops using the mic and playing
-audio. Recordings shorter than 20 seconds go to the Trash.
+audio. Recordings shorter than 20 seconds go to the Trash (Settings › General ›
+Keep recordings longer than).
 
-**Start modes.** *Ask* (default): recording starts at once, so the first
-words are kept, and a small panel offers Keep, Don't record, or Never for this
-app; no answer in 5 seconds keeps it. *Auto* records without asking. *Manual*
-only offers a Record button.
+**Start modes** (Settings › General › When a call starts). *Record and ask*
+(default): recording starts at once, so the first words are kept, and a small
+panel offers **Keep**, **Don't Record** or **Never for This App**; no answer in
+5 seconds keeps it. *Record automatically* records without asking. *Only show
+a prompt* records nothing until you click **Record** in the panel or the menu.
 
 **After the call.** Each call gets a folder in your library (default
 `~/Documents/CallTap`, changeable in Settings):
@@ -117,6 +123,7 @@ only offers a Record button.
 ├── mic.m4a         you
 ├── session.json    times, devices, detection details, step results
 ├── transcript.md   Me / Them, interleaved by time
+├── transcript.json the same, with exact times (used by the Library)
 └── summary.md      title, key points, action items
 ```
 
@@ -145,7 +152,8 @@ session folder with `session.json` on stdin and `CALLTAP_SESSION_DIR`,
 - **Transcription needs macOS 26** for most languages. On macOS 14.4–15 it
   works only for languages whose on-device dictation model is installed
   (usually English). There is no automatic language detection: pick the
-  language in Settings, or per session.
+  language in Settings › Transcription, then use **Transcribe Again** in the
+  Library for recordings made before the change.
 - **One speaker label per side.** Several people on the remote side are all
   "Them".
 - **Consent is your responsibility.** Recording laws differ by country and
@@ -156,7 +164,8 @@ session folder with `session.json` on stdin and `CALLTAP_SESSION_DIR`,
 ## Privacy
 
 No accounts, no analytics, no cloud. The only network traffic is the update
-check, which you opt into, and Apple's own download of the speech model. See
+check, which you opt into, and the download of Apple's speech model, which
+macOS makes when you click Download. See
 [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Build from source
