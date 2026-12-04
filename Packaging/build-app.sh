@@ -11,7 +11,8 @@
 #   --universal    arm64 + x86_64 (what release.yml ships)
 #   --dev          bundle ID <id>.dev and name "CallTap Dev", so a local build
 #                  never shares a TCC identity with an installed release
-#   --install      copy the app to ~/Applications (an old copy goes to the Trash)
+#   --install      move the app to ~/Applications (an old copy goes to the Trash),
+#                  so Spotlight and Launchpad list one CallTap, not a build/ copy too
 #   --sign <id>    codesign identity; pass the cert SHA-1 so a second cert with
 #                  the same name can never be picked. "-" (default) = ad-hoc.
 #   --keychain <k> keychain holding the identity (CI uses a temporary one)
@@ -149,6 +150,6 @@ if (( install )); then
   dest="$HOME/Applications/$name.app"
   mkdir -p "$HOME/Applications"
   if [[ -e "$dest" ]]; then mv "$dest" "$HOME/.Trash/$name-$(date +%s).app"; fi
-  ditto "$app" "$dest"
+  mv "$app" "$dest"
   echo "installed $dest"
 fi
