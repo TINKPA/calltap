@@ -788,6 +788,20 @@ Phase 0 deviations from the §5 sketches (the code is now the contract):
 
 ## 14. Open items that need a person or a real call
 
+Live checks done on 2026-12-04 with the installed ad-hoc build:
+
+- Real detection end to end: a stand-in app (user-added catalog entry,
+  mic open + speech playing) was detected in 1.5 s, the Ask panel showed,
+  both tracks recorded (remote peak −1.8 dBFS, built-in mic), the call
+  ended on `callEnded`, then AAC, transcript (16 echo segments dropped) and
+  an Apple Intelligence summary were produced.
+- Microphone "Allow…" raises the system prompt with our usage string.
+- System Audio "Allow…" queues behind an open prompt and shows "Testing…".
+- Notifications "Allow…" on the ad-hoc build returned denied without a
+  prompt; the row shows "Not allowed" truthfully. Re-check with the
+  release-signed build.
+
+
 Decisions for the author:
 
 - Creating the release certificate and the Sparkle EdDSA key pair (§9).
