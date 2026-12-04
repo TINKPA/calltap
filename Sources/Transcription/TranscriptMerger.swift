@@ -27,13 +27,15 @@ public enum TranscriptMerger {
             if echo { dropped += 1 }
             return !echo
         }
-        let lines = (theirs.map { Transcript.Line(speaker: .them, segment: $0) }
-                     + mine.map { Transcript.Line(speaker: .me, segment: $0) })
+        let theirLines: [Transcript.Line] = theirs.map { Transcript.Line(speaker: .them, segment: $0) }
+        let myLines: [Transcript.Line] = mine.map { Transcript.Line(speaker: .me, segment: $0) }
+        let lines: [Transcript.Line] = (theirLines + myLines)
             .enumerated()
-            .sorted { a, b in
-                a.element.segment.start != b.element.segment.start
-                    ? a.element.segment.start < b.element.segment.start
-                    : a.offset < b.offset            // Them first on ties, stable otherwise
+            .sorted { (a, b) -> Bool in
+                let aStart: Double = a.element.segment.start
+                let bStart: Double = b.element.segment.start
+                if aStart != bStart { return aStart < bStart }
+                return a.offset < b.offset                  // Them first on ties, stable otherwise
             }
             .map(\.element)
         return Transcript(lines: lines, echoDropped: dropped)

@@ -101,8 +101,9 @@ enum ArtifactWriter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "HH:mm"
-        let seconds = m.tracks.map(\.duration).max().flatMap { $0 > 0 ? $0 : nil }
-            ?? m.endedAt.map { $0.timeIntervalSince(m.startedAt) } ?? 0
+        let longestTrack: Double? = m.tracks.map(\.duration).max().flatMap { $0 > 0 ? $0 : nil }
+        let wallClock: Double? = m.endedAt.map { $0.timeIntervalSince(m.startedAt) }
+        let seconds: Double = longestTrack ?? wallClock ?? 0
         let minutes = max(1, Int((seconds / 60).rounded()))
         return "\(f.string(from: m.startedAt)) · \(m.app) · \(minutes) min"
     }

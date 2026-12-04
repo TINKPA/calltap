@@ -27,7 +27,10 @@ struct TranscriptDocument: Equatable, Sendable {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
             if let m = try? Self.lineRegex.wholeMatch(in: line) {
-                let seconds = (Double(m.2) ?? 0) * 3600 + (Double(m.3) ?? 0) * 60 + (Double(m.4) ?? 0)
+                let hours: Double = Double(m.2) ?? 0
+                let minutes: Double = Double(m.3) ?? 0
+                let secs: Double = Double(m.4) ?? 0
+                let seconds = hours * 3600 + minutes * 60 + secs
                 result.append(Line(id: result.count, speaker: m.1 == "Me" ? .me : .them,
                                    start: seconds, text: String(m.5)))
             } else if !result.isEmpty {
