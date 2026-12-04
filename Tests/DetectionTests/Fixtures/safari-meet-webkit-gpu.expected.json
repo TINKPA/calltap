@@ -1,0 +1,29 @@
+[
+  {
+    "action": {
+      "startRecording": {
+        "target": {
+          "appName": "Safari",
+          "bundleID": "com.apple.Safari",
+          "catalogID": "safari",
+          "kind": "browser",
+          "objectIDs": [
+            150,
+            151
+          ],
+          "pid": 5000
+        },
+        "trigger": "browserMicAndOutput"
+      }
+    },
+    "time": 13.0
+  },
+  {
+    "action": {
+      "stopRecording": {
+        "reason": "callEnded"
+      }
+    },
+    "time": 207.0
+  }
+]

@@ -52,3 +52,22 @@ import Testing
     #expect(t.startConfirm == 1.5 && t.idleLimit == 6 && t.soundDB == -80)
     #expect(t.noRemoteSeconds == 90 && t.remoteGoneSeconds == 600)
 }
+
+/// Every chat app (voice messages, hold-to-talk) needs output to start, not just the ones named above.
+@Test func everyChatAppNeedsOutput() throws {
+    for entry in try AppCatalog.bundled().apps where entry.kind == .chat {
+        #expect(!entry.micAloneStarts, "\(entry.id)")
+    }
+}
+
+/// Browsers must use a helper-aware tap rule: `bundle` on com.google.Chrome taps the silent main process only.
+@Test func browsersUseHelperAwareTapRules() throws {
+    for entry in try AppCatalog.bundled().apps where entry.kind == .browser {
+        #expect(entry.tapRule != .bundle, "\(entry.id)")
+    }
+}
+
+@Test func bundleIDsAreOwnedOnce() throws {
+    let ids = try AppCatalog.bundled().apps.flatMap(\.bundleIDs).map { $0.lowercased() }
+    #expect(Set(ids).count == ids.count)
+}

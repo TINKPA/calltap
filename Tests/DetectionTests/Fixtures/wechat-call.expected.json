@@ -1,0 +1,29 @@
+[
+  {
+    "action": {
+      "startRecording": {
+        "target": {
+          "appName": "WeChat",
+          "bundleID": "com.tencent.xinWeChat",
+          "catalogID": "wechat",
+          "kind": "chat",
+          "objectIDs": [
+            80,
+            81
+          ],
+          "pid": 1200
+        },
+        "trigger": "output+mic"
+      }
+    },
+    "time": 6.0
+  },
+  {
+    "action": {
+      "stopRecording": {
+        "reason": "callEnded"
+      }
+    },
+    "time": 102.0
+  }
+]

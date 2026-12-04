@@ -1,0 +1,29 @@
+[
+  {
+    "action": {
+      "startRecording": {
+        "target": {
+          "appName": "Zoom",
+          "bundleID": "us.zoom.xos",
+          "catalogID": "zoom",
+          "kind": "meeting",
+          "objectIDs": [
+            90,
+            91
+          ],
+          "pid": 2000
+        },
+        "trigger": "micAloneStarts"
+      }
+    },
+    "time": 5.0
+  },
+  {
+    "action": {
+      "stopRecording": {
+        "reason": "callEnded"
+      }
+    },
+    "time": 307.0
+  }
+]
