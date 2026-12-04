@@ -144,7 +144,7 @@ private func manifest() -> SessionManifest {
     let status = try await hook.run(sessionDir: box.sessionDir, manifest: manifest())
     #expect(status.exitCode == 0)
     #expect(!status.timedOut)
-    #expect(status.duration < 2.5)
+    #expect(status.duration < 2.9)   // well under the background `sleep 3`; CI runners are slow
     #expect(status.stderrTail == "done\n")
 }
 

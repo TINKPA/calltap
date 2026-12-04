@@ -51,7 +51,8 @@ import Testing
     @Test(.enabled { await ready(LegacySpeechEngine()) })
     func legacyEngine() async throws {
         let audio = try Fixture.english(format: .stereoCAF)
-        let (segments, seconds) = try await Fixture.run(LegacySpeechEngine(), audio, Self.english)
+        guard let (segments, seconds) = try await Fixture.runUnlessDictationOff(LegacySpeechEngine(), audio, Self.english)
+        else { return }
         Fixture.report("SFSpeechRecognizer on-device", segments, seconds, reference: Self.script)
         #expect(Fixture.wordErrorRate(segments, Self.script) < 0.25)
         Fixture.expectOrderedWithin(segments, duration: try Fixture.duration(audio))
@@ -64,7 +65,8 @@ import Testing
         let audio = try Fixture.english(format: .padded(silence: 50))
         let duration = try Fixture.duration(audio)
         #expect(duration > LegacySpeechEngine.maxChunkSeconds)
-        let (segments, seconds) = try await Fixture.run(LegacySpeechEngine(), audio, Self.english)
+        guard let (segments, seconds) = try await Fixture.runUnlessDictationOff(LegacySpeechEngine(), audio, Self.english)
+        else { return }
         Fixture.report("SFSpeechRecognizer, \(Int(duration)) s padded", segments, seconds,
                        reference: Self.script + " " + Self.script)
         let late = segments.filter { $0.start > 55 }
@@ -117,8 +119,11 @@ import Testing
         let dt = await DictationEngine().availability(locale: zh)
         let elapsed = ContinuousClock.now - started
         print("[availability] zh-CN SpeechTranscriber=\(st) Dictation=\(dt) in \(elapsed)")
-        if case .unsupported(let reason) = st { Issue.record("zh-CN unsupported: \(reason)") }
-        if !installedBefore.contains(where: { $0.identifier(.bcp47) == "zh-CN" }) {
+        // Machines without SpeechTranscriber (CI runners) report unsupported; the
+        // point of this test, that asking never downloads, is checked below either way.
+        if case .unsupported = st {
+            print("[skip] SpeechTranscriber unsupported here; only checking that nothing was downloaded")
+        } else if !installedBefore.contains(where: { $0.identifier(.bcp47) == "zh-CN" }) {
             #expect(st == .needsDownload)
         }
         #expect(await SpeechTranscriber.installedLocales.count == installedBefore.count)
@@ -223,6 +228,18 @@ enum Fixture {
     static func duration(_ url: URL) throws -> Double {
         let file = try AVAudioFile(forReading: url)
         return Double(file.length) / file.processingFormat.sampleRate
+    }
+
+    /// `run`, or nil where the system has Siri and Dictation turned off (CI runners):
+    /// SFSpeechRecognizer then fails with kLSRErrorDomain 201 however ready it claims to be.
+    static func runUnlessDictationOff(_ engine: some Transcriber, _ audio: URL,
+                                      _ locale: Locale) async throws -> ([Segment], Double)? {
+        do {
+            return try await run(engine, audio, locale)
+        } catch let error as NSError where error.domain == "kLSRErrorDomain" && error.code == 201 {
+            print("[skip] \(error.localizedDescription)")
+            return nil
+        }
     }
 
     static func run(_ engine: some Transcriber, _ audio: URL, _ locale: Locale) async throws -> ([Segment], Double) {

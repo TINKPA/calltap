@@ -50,7 +50,12 @@ struct HookProcess: Sendable {
             timedOut.withLock { $0 = true }
             kill(-pid, SIGTERM)
             try await Task.sleep(for: .seconds(killGrace))
-            kill(-pid, SIGKILL)
+            // A process forking while the group is signalled can miss the signal, so
+            // repeat SIGKILL until the group is empty (ESRCH), for at most two seconds.
+            for _ in 0..<40 {
+                if kill(-pid, SIGKILL) == -1 && errno == ESRCH { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         }
         let status = await withTaskCancellationHandler {
             await Self.waitForExit(pid)
