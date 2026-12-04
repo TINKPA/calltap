@@ -13,3 +13,7 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 /build/
+
+# UI test driver (compile from scripts/uitest/axdrive.swift)
+/scripts/uitest/axdrive
+/scripts/uitest/*.png
