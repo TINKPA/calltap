@@ -44,9 +44,14 @@ jobs:
       - name: Property lists
         run: plutil -lint App/Info.plist Packaging/entitlements.plist
       - name: Shell scripts parse
-        run: for f in Packaging/*.sh Packaging/homebrew/*.sh; do zsh -n "$f"; done
+        run: for f in Packaging/*.sh Packaging/homebrew/*.sh scripts/*.sh; do zsh -n "$f"; done
+      - name: Release scripts behave
+        run: scripts/test-packaging.sh
       - name: Cask template parses
         run: ruby -c Packaging/homebrew/calltap.rb
+      # The three excluded files are the private prototype, which still runs
+      # from the author's checkout; they never go into the public repository
+      # (docs/ARCHITECTURE.md §12). Drop the exclusions there.
       - name: No personal paths
         run: |
           if git grep -nE '/Users/[a-z]' -- ':!calltap.swift' ':!calltap_dash.py' ':!*calltap-dash.plist'; then

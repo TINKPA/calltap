@@ -6,7 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tag="${1:?usage: $0 <tag>}"
-previous="$(git describe --tags --match 'v[0-9]*' --abbrev=0 "$tag^" 2>/dev/null || true)"
+# A release's notes start at the previous release. Pre-releases (v1.3.0-beta.1)
+# are skipped for a final tag: the appcast and the tap never carried them, so
+# their changes are new to everyone updating from the last final release.
+exclude=()
+[[ "$tag" == *-* ]] || exclude=(--exclude 'v*-*')
+previous="$(git describe --tags --match 'v[0-9]*' "${exclude[@]}" --abbrev=0 "$tag^" 2>/dev/null || true)"
 range="${previous:+$previous..}$tag"
 
 print "## Changes"

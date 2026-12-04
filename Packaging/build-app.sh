@@ -70,7 +70,7 @@ name=CallTap
 if (( dev )); then bundle_id="$bundle_id.dev"; name="CallTap Dev"; fi
 
 app="build/$name.app"
-mkdir -p build
+mkdir -p build "$HOME/.Trash"   # a fresh CI account may have no Trash yet
 if [[ -e "$app" ]]; then mv "$app" "$HOME/.Trash/$name-build-$(date +%s).app"; fi
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources" "$contents/Helpers"

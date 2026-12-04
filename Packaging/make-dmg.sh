@@ -116,7 +116,7 @@ done
 [[ -z "$device" ]] || { echo "could not detach $device" >&2; exit 1; }
 
 # --- compress, sign, verify ------------------------------------------------
-mkdir -p "$out"
+mkdir -p "$out" "$HOME/.Trash"
 if [[ -e "$dmg" ]]; then mv "$dmg" "$HOME/.Trash/${dmg:t:r}-$(date +%s).dmg"; fi
 hdiutil convert -quiet "$work/rw.dmg" -format ULFO -o "$dmg"
 if [[ -n "$identity" && "$identity" != "-" ]]; then

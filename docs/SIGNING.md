@@ -80,9 +80,11 @@ gh variable set SPARKLE_PUBLIC_ED_KEY --body "<public key printed above>"
 ```
 
 Store `sparkle-private.key` in your vault, then remove it from the working
-folder. Also add the public key to `App/Info.plist` as `SUPublicEDKey` so
-local builds carry it; release builds take it from the variable
-(`Packaging/build-app.sh` writes `SPARKLE_PUBLIC_ED_KEY` into the bundle).
+folder. Do not put the public key in `App/Info.plist` (a test checks it is
+absent): `Packaging/build-app.sh` writes `SPARKLE_PUBLIC_ED_KEY` into the
+bundle as `SUPublicEDKey`. Release builds get it from the repository
+variable; to test updates with a local build, export the same value first.
+A build without it has an updater that refuses every update.
 
 ## 3. Repository setup (once)
 

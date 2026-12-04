@@ -24,10 +24,9 @@ With Homebrew this is done for you:
 brew install --cask tinkpa/tap/calltap
 ```
 
-Use the fully qualified name: Homebrew 6 and later only run casks from
-third-party taps that you name explicitly. The official homebrew/cask
-repository does not accept apps that are not notarized, which is why CallTap
-has its own tap.
+The fully qualified name adds the `tinkpa/tap` tap and installs from it in one
+step. The official homebrew/cask repository does not accept apps that are not
+notarized, which is why CallTap has its own tap.
 
 ## 2. Open Anyway (once)
 
@@ -72,24 +71,33 @@ codesign -d -r- /Applications/CallTap.app
 CallTap appears in the menu bar (it has no Dock icon). The welcome window
 walks through:
 
-1. **Microphone**: for your side of the call.
-2. **System Audio Recording**: for the other side. CallTap plays a short quiet
-   tone to its own muted tap; the system prompt appears and the tone proves
-   the permission works.
-3. **Notifications**: used only when CallTap's own panel cannot be shown.
-4. **Recording consent**: please read [CONSENT.md](CONSENT.md).
+1. **Recording and consent**: check "I understand" to go on; please read
+   [CONSENT.md](CONSENT.md).
+2. **Microphone**: for your side of the call.
+3. **System Audio Recording**: for the other side. **Run Test** plays a short
+   quiet tone (you may hear it faintly) and checks that CallTap can record it;
+   macOS asks for the permission during the test.
+4. **Notifications** (optional): tells you when a transcript or summary is
+   ready.
 5. **Library folder**: where recordings go (default `~/Documents/CallTap`).
-6. **Speech model**: on macOS 26 and later CallTap downloads Apple's speech
-   model for your language through macOS (about 400 MB for English).
-7. **Updates**: whether CallTap may check for updates. Off unless you turn it on.
+6. **Transcription**: choose the language your calls are in. On macOS 26 and
+   later, **Download** fetches Apple's speech model for it through macOS
+   (several hundred MB). Nothing is downloaded until you click it; you can do
+   it later in Settings › Transcription.
+7. **You're all set**: "Check for updates automatically" is off unless you
+   turn it on.
 
-Browser Automation and Accessibility are asked for later, only if you use
-browser meetings and turn the option on.
+Settings › Permissions shows every permission and fixes the missing ones;
+**Show Welcome Again** (Settings › Advanced) reruns this window.
+Automation for a browser is asked for the first time that browser looks like
+a meeting (Settings › Browsers › Read tab addresses, on by default).
+Accessibility is asked for only if you turn on Better browser detection.
 
 ## Updating
 
-- **In the app:** Settings › Updates. Sparkle verifies each update's
-  signature before installing it.
+- **In the app:** **Check for Updates…** in the menu, or turn on automatic
+  checks in Settings › Updates. Sparkle verifies each update's signature
+  before installing it.
 - **Homebrew:** `brew upgrade --cask calltap`.
 
 ## Uninstalling
@@ -105,13 +113,16 @@ To remove the permissions too:
 tccutil reset Microphone io.github.tinkpa.calltap
 tccutil reset AudioCapture io.github.tinkpa.calltap
 tccutil reset SpeechRecognition io.github.tinkpa.calltap
+tccutil reset AppleEvents io.github.tinkpa.calltap      # browser Automation
+tccutil reset Accessibility io.github.tinkpa.calltap
 ```
 
 ## Troubleshooting
 
-**The other side is silent.** System Audio Recording is probably off. Check
-System Settings › Privacy & Security › Screen & System Audio Recording, then
-CallTap Settings › Advanced › Check permissions. macOS does not tell apps
+**The other side is silent.** System Audio Recording is probably off. Turn on
+CallTap in System Settings › Privacy & Security › Screen & System Audio
+Recording (under System Audio Recording Only), then run CallTap Settings ›
+Permissions › System Audio Recording › **Run Test**. macOS does not tell apps
 whether this permission is granted; a denied tap records exact silence.
 
 **My side is silent.** Check the Microphone permission. If you use a
