@@ -13,6 +13,11 @@ let package = Package(
     products: [
         .library(name: "Recording", targets: ["Recording"]),
         .executable(name: "calltap", targets: ["calltap-cli"]),
+        .executable(name: "CallTapApp", targets: ["CallTapApp"]),
+    ],
+    dependencies: [
+        // Only the app target uses Sparkle (§4).
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
     ],
     targets: [
         .target(name: "CallTapCore"),
@@ -27,6 +32,13 @@ let package = Package(
             "CallTapCore", "AudioCapture", "Detection", "Library",
             "Transcription", "Summary", "Hooks",
         ]),
+        // The menu bar app. Packaging/build-app.sh wraps it into CallTap.app.
+        .executableTarget(name: "CallTapApp", dependencies: [
+            "CallTapCore", "AudioCapture", "Detection", "Library", "Transcription",
+            "Summary", "Hooks", "Recording",
+            .product(name: "Sparkle", package: "Sparkle"),
+        ], path: "App/Sources/CallTapApp", resources: [.process("Resources")]),
+        .testTarget(name: "CallTapAppTests", dependencies: ["CallTapApp"], path: "App/Tests/CallTapAppTests"),
         .executableTarget(name: "calltap-cli", dependencies: [
             "CallTapCore", "AudioCapture", "Detection", "Library", "Recording",
         ]),

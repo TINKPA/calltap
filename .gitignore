@@ -12,3 +12,4 @@ calltap.prev
 DerivedData/
 *.xcuserstate
 xcuserdata/
+/build/
