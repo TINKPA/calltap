@@ -24,7 +24,7 @@ final class QueueHarness: Sendable {
         store = SessionStore(root: root.appendingPathComponent("Library"))
     }
 
-    func makeQueue(store: SessionStore? = nil) -> PostProcessingQueue {
+    func makeQueue(store: SessionStore? = nil, offlineRetrySeconds: TimeInterval = 60) -> PostProcessingQueue {
         let log = log, title = summaryTitle, options = options
         let availability = transcriberAvailability, failCompress = failCompress, unsettled = unsettledUntil
         return PostProcessingQueue(
@@ -63,7 +63,8 @@ final class QueueHarness: Sendable {
                 runHook: { exe, folder, manifest in
                     log.add("hook \(folder.lastPathComponent)")
                     return HookStatus(exitCode: 0, stderrTail: "", duration: 0.1, timedOut: false, ranAt: Date())
-                }))
+                }),
+            offlineRetrySeconds: offlineRetrySeconds)
     }
 
     /// A finished two-track session, as the controller leaves it.
@@ -299,6 +300,26 @@ final class QueueHarness: Sendable {
         await queue.waitUntilIdle()
         #expect(await queue.pending().isEmpty)
         #expect(try await h.manifest(b.id).hook != nil)
+    }
+
+    /// A library on a disk that is not mounted yet (login before the disk
+    /// appears) must not make the queue forget its sessions.
+    @Test func anOfflineLibraryKeepsItsSessionsQueued() async throws {
+        let h = QueueHarness()
+        let a = try await h.session("A")
+        let queue = h.makeQueue(offlineRetrySeconds: 0.3)
+        await queue.setPaused(true)
+        await queue.enqueue(a.id)
+        let library = h.store.root, parked = h.root.appendingPathComponent("Unmounted")
+        try FileManager.default.moveItem(at: library, to: parked)
+        await queue.setPaused(false)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await queue.pending() == [a.id], "an unmounted library dropped its sessions")
+
+        try FileManager.default.moveItem(at: parked, to: library)
+        await queue.waitUntilIdle()
+        #expect(await queue.pending().isEmpty)
+        #expect(try await h.manifest(a.id).hook != nil)
     }
 
     @Test func aChineseCallGetsChineseSummaryHeadings() async throws {

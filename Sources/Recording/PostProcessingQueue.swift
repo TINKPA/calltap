@@ -15,7 +15,8 @@ import Transcription
 /// runs. Only a session that disappeared (moved to the Trash) leaves the queue early.
 ///
 /// A session whose CAFs are still being written (`Compressor.Failure.notSettled`)
-/// waits its turn without blocking the sessions behind it. Each session
+/// waits its turn without blocking the sessions behind it, and so does one
+/// whose library folder is missing (an unmounted disk). Each session
 /// remembers the library it was recorded into, so changing the library folder
 /// (`setStore`) never strands work already queued.
 public actor PostProcessingQueue {
@@ -82,6 +83,9 @@ public actor PostProcessingQueue {
     private let stateFile: URL
     private let options: @Sendable () async -> ProcessingOptions
     private let engines: ProcessingEngines
+    /// How long a session waits when its library folder is missing (an
+    /// external disk not mounted yet) before it is tried again.
+    private let offlineRetrySeconds: TimeInterval
 
     private var items: [Item]
     private var paused = false
@@ -104,7 +108,8 @@ public actor PostProcessingQueue {
     }
 
     init(store: SessionStore, stateFile: URL, options: @escaping @Sendable () async -> ProcessingOptions,
-         engines: ProcessingEngines) {
+         engines: ProcessingEngines, offlineRetrySeconds: TimeInterval = 60) {
+        self.offlineRetrySeconds = offlineRetrySeconds
         self.store = store
         self.stateFile = stateFile
         self.options = options
@@ -196,6 +201,15 @@ public actor PostProcessingQueue {
                 Log.session.info("queue: \(item.id, privacy: .public) still being written; later")
                 continue
             } catch {
+                // The whole library is missing (its disk is not mounted yet): keep the
+                // session and look again later, rather than forget its processing.
+                if !FileManager.default.fileExists(atPath: store(for: item).root.path),
+                   let i = items.firstIndex(where: { $0.id == item.id }) {
+                    items[i].notBefore = Date().addingTimeInterval(offlineRetrySeconds)
+                    save()
+                    Log.session.notice("queue: library of \(item.id, privacy: .public) is offline; later")
+                    continue
+                }
                 // The session is gone (trashed, library moved): nothing more to do for it.
                 Log.session.error("queue dropped \(item.id, privacy: .public) at \(step.rawValue, privacy: .public): \(String(describing: error), privacy: .public)")
                 items.removeAll { $0.id == item.id }

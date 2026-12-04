@@ -143,6 +143,11 @@ public final class SessionController: ObservableObject {
     /// first call also recovers sessions a crash left without an end.
     public func startListening() {
         listening = true
+        // Recovery does not depend on detection: run it even if the monitor fails below.
+        if !recoveredInterrupted {
+            recoveredInterrupted = true
+            serialize { await self.recoverInterruptedSessions() }
+        }
         if monitorTask == nil {
             do {
                 try source.start()
@@ -161,10 +166,6 @@ public final class SessionController: ObservableObject {
             }
         }
         if live == nil, case .idle = state { state = .listening }
-        if !recoveredInterrupted {
-            recoveredInterrupted = true
-            serialize { await self.recoverInterruptedSessions() }
-        }
     }
 
     /// "Pause detection": no new recordings start. A recording in progress
@@ -188,8 +189,13 @@ public final class SessionController: ObservableObject {
     }
 
     /// Stop and keep the recording (it still goes to the Trash if shorter than the minimum).
+    /// Applies to the session being recorded when the user asked, or, if none
+    /// has started yet, to the one a pending start opens.
     public func stop() {
-        serialize { await self.finish(reason: StopReason.user.rawValue, discard: false, quietApp: true) }
+        let session = live?.session.id
+        serialize {
+            await self.finish(reason: StopReason.user.rawValue, discard: false, quietApp: true, onlySession: session)
+        }
     }
 
     /// The user confirmed in Ask mode.
@@ -200,8 +206,13 @@ public final class SessionController: ObservableObject {
     }
 
     /// The user skipped: stop and move the folder to the Trash.
+    /// Like `stop()`, it never reaches a session that started after the user answered.
     public func discard() {
-        serialize { await self.finish(reason: DiscardReason.userSkipped.rawValue, discard: true, quietApp: true) }
+        let session = live?.session.id
+        serialize {
+            await self.finish(reason: DiscardReason.userSkipped.rawValue, discard: true, quietApp: true,
+                              onlySession: session)
+        }
     }
 
     /// Discard and add a per-app deny entry.
@@ -406,9 +417,12 @@ public final class SessionController: ObservableObject {
 
     /// Stops both tracks at one host time, completes the manifest, then trashes
     /// or enqueues the session. `quietApp` keeps its app from restarting a
-    /// recording until it goes idle (the user said stop or skip).
-    private func finish(reason: String, discard: Bool, quietApp: Bool) async {
+    /// recording until it goes idle (the user said stop or skip). With
+    /// `onlySession`, a different session (the one meant has already ended and
+    /// another started meanwhile) is left alone.
+    private func finish(reason: String, discard: Bool, quietApp: Bool, onlySession: UUID? = nil) async {
         guard let ending = live else { return }
+        if let onlySession, ending.session.id != onlySession { return }
         live = nil
         state = .finishing
         ending.streamTasks.forEach { $0.cancel() }

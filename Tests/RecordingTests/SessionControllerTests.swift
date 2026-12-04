@@ -205,6 +205,41 @@ final class Harness {
         #expect(m.detection.stopReason == "user")
     }
 
+    /// A Stop or Don't record answered for one session must not land on the
+    /// next one, which may already be recording when the chain gets to it.
+    @Test func aLateSkipOrStopNeverReachesTheNextSession() async throws {
+        let h = try await Harness(mode: .auto)
+        await h.start()
+        await h.tick(30)
+        let first = try #require(h.session)
+        h.controller.stop()
+        h.controller.startManually(target: Harness.zoom)
+        h.controller.discard()   // aimed at `first`, which the stop already ended
+        await h.controller.settle()
+        let second = try #require(h.session, "the new recording was discarded")
+        #expect(second.id != first.id)
+
+        h.controller.discard()   // aimed at `second`: trashed
+        h.controller.startManually(target: Harness.zoom)
+        h.controller.stop()      // aimed at `second` too: the third keeps recording
+        await h.controller.settle()
+        let third = try #require(h.session, "the new recording was stopped")
+        #expect(third.id != second.id)
+        let ids = Set(try await h.manifests().map(\.id))
+        #expect(ids == [first.id, third.id])
+    }
+
+    /// Stop pressed right after Record, before the recording has started, stops it.
+    @Test func stopDuringStartStopsTheNewRecording() async throws {
+        let h = try await Harness(mode: .manual)
+        h.controller.startManually(target: Harness.zoom)
+        h.controller.stop()
+        await h.controller.settle()
+        #expect(h.session == nil)
+        #expect(h.recorders.remotes.value.count == 1)
+        #expect(h.recorders.remotes.value[0].stoppedAt.value != nil)
+    }
+
     @Test func manualModeWaitsForTheUser() async throws {
         let h = try await Harness(mode: .manual)
         await h.start()
@@ -493,8 +528,15 @@ final class Harness {
         let controller = SessionController(settings: h.settings, store: h.store, catalog: try AppCatalog.bundled(),
                                            source: source, recorders: h.recorders, queue: h.queue, clock: h.clock,
                                            hostTime: { 0 }, makeDetector: h.script.factory)
+        let orphan = try await h.store.create(app: "Calltap Test Call", bundleID: "us.zoom.xos",
+                                              detection: DetectionInfo(mode: .auto, trigger: "output+mic"))
         controller.startListening()
         #expect(controller.state == .idle)
         #expect(controller.lastError?.contains("Core Audio said no") == true)
+        // A session cut off by a crash is still closed out and queued.
+        await controller.settle()
+        let m = try #require(try await h.manifests().first { $0.id == orphan.id })
+        #expect(m.endedAt != nil)
+        #expect(m.detection.stopReason == "interrupted")
     }
 }
