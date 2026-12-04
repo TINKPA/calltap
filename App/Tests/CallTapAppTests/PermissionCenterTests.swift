@@ -5,6 +5,7 @@ import Foundation
 import Recording
 import ServiceManagement
 import Testing
+import UserNotifications
 @testable import CallTapApp
 
 /// A system that answers from fixed values and records what was asked.
@@ -20,7 +21,12 @@ final class FakeProbes: PermissionProbing {
 
     func read(locale: Locale) async -> PermissionReadings { readings }
     func requestMicrophone() async { requested.append("mic"); readings.microphone = .authorized }
-    func requestNotifications() async { requested.append("notifications") }
+    /// What macOS reports right after asking: "denied" until the banner is answered.
+    var notificationsAfterRequest: UNAuthorizationStatus?
+    func requestNotifications() async {
+        requested.append("notifications")
+        if let notificationsAfterRequest { readings.notifications = notificationsAfterRequest }
+    }
     func requestSpeechRecognition() async { requested.append("speech") }
     func requestAutomation(browserID: String) async { requested.append("automation." + browserID) }
     func promptAccessibility() { requested.append("accessibility") }
@@ -70,6 +76,20 @@ final class FakeProbes: PermissionProbing {
         await c.perform(.request, on: .microphone)
         #expect(probes.requested == ["mic"])
         #expect(c.item(.microphone)?.status == .allowed)
+    }
+
+    /// macOS answers "denied" while its Notification Center question is still
+    /// open; the row then says where to click Allow instead of only "Not allowed".
+    @Test func notificationsDeniedRightAfterAskingPointsToTheBanner() async {
+        let probes = FakeProbes(SampleData.readings(.fresh))
+        probes.notificationsAfterRequest = .denied
+        let c = center(probes)
+        await c.refresh()
+        #expect(c.item(.notifications)?.detail != PermissionCenter.notificationsAskedHint)
+        await c.perform(.request, on: .notifications)
+        #expect(c.item(.notifications)?.status == .denied)
+        #expect(c.item(.notifications)?.detail == PermissionCenter.notificationsAskedHint)
+        #expect(c.item(.notifications)?.actions == [.openSettings])
     }
 
     /// Every Allow… / Run Test / Download / Turn On button of every row reaches

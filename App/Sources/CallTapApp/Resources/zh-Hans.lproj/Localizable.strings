@@ -349,3 +349,5 @@
 
 "Automatic updates are not set up in this build. Download new versions from the project's GitHub Releases page." = "此版本未配置自动更新。请到项目的 GitHub Releases 页面下载新版本。";
 "Can't Check for Updates" = "无法检查更新";
+
+"macOS asked in Notification Center: click Allow on the CallTap notification there. If you dismissed it, use Open System Settings." = "macOS 已在通知中心询问：请在那条 CallTap 通知上点「允许」。如果已经关掉了，请用「打开系统设置」。";

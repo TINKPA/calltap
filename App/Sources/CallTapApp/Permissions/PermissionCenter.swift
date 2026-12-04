@@ -69,6 +69,13 @@ final class PermissionCenter: ObservableObject {
 
     // MARK: Refresh
 
+    /// macOS asks for notifications with a banner in Notification Center and
+    /// reports "denied" until the user answers it, so right after asking the
+    /// row says where the question is instead of only "Not allowed".
+    private var notificationsAskedThisLaunch = false
+    static let notificationsAskedHint =
+        L("macOS asked in Notification Center: click Allow on the CallTap notification there. If you dismissed it, use Open System Settings.")
+
     func refresh() async {
         let readings = await probes.read(locale: Locale(identifier: settings.value.transcriptionLocale))
         lastReadings = readings
@@ -80,7 +87,11 @@ final class PermissionCenter: ObservableObject {
     /// Recomputes rows from the last readings without asking the system again.
     private func remap() {
         guard let lastReadings else { return }
-        let mapped = PermissionMapper.items(lastReadings, context)
+        var mapped = PermissionMapper.items(lastReadings, context)
+        if notificationsAskedThisLaunch,
+           let i = mapped.firstIndex(where: { $0.kind == .notifications && $0.status == .denied }) {
+            mapped[i].detail = Self.notificationsAskedHint
+        }
         guard mapped != items else { return }
         let changed = mapped.filter { new in items.first { $0.id == new.id }?.status != new.status }
         if !changed.isEmpty {
@@ -120,7 +131,9 @@ final class PermissionCenter: ObservableObject {
                 _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init())
             }
         case (.request, .microphone): await probes.requestMicrophone()
-        case (.request, .notifications): await probes.requestNotifications()
+        case (.request, .notifications):
+            notificationsAskedThisLaunch = true
+            await probes.requestNotifications()
         case (.request, .speechRecognition): await probes.requestSpeechRecognition()
         case (.request, .automation(let id)): await probes.requestAutomation(browserID: id)
         case (.request, .accessibility): probes.promptAccessibility()

@@ -797,9 +797,12 @@ Live checks done on 2026-12-04 with the installed ad-hoc build:
   an Apple Intelligence summary were produced.
 - Microphone "Allow…" raises the system prompt with our usage string.
 - System Audio "Allow…" queues behind an open prompt and shows "Testing…".
-- Notifications "Allow…" on the ad-hoc build returned denied without a
-  prompt; the row shows "Not allowed" truthfully. Re-check with the
-  release-signed build.
+- Notifications "Allow…" posts macOS's Allow banner in Notification Center (usernoted log); the API reports denied until it is answered, so the row now says where to click. Formerly read as: denied without a
+  prompt.
+- Speech Recognition, Safari Automation and Accessibility "Allow…" each
+  reached the system: tccd logged AUTHREQ_PROMPTING for
+  kTCCServiceSpeechRecognition, and the Automation and Accessibility
+  prompts appeared on screen.
 
 
 Decisions for the author:
