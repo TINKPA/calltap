@@ -346,3 +346,6 @@
 "Done: %@" = "已完成：%@";
 
 "Almost done" = "即将完成";
+
+"Automatic updates are not set up in this build. Download new versions from the project's GitHub Releases page." = "此版本未配置自动更新。请到项目的 GitHub Releases 页面下载新版本。";
+"Can't Check for Updates" = "无法检查更新";
