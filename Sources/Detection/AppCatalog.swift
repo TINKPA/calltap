@@ -40,12 +40,35 @@ public struct AppCatalog: Sendable, Codable, Equatable {
             self.verified = verified
             self.note = note
         }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, name, kind, bundleIDs, micAloneStarts, tapRule, verified, note
+        }
+
+        /// Tolerates missing optional keys, so a user app saved by an older version still loads.
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = try c.decode(String.self, forKey: .name)
+            kind = try c.decodeIfPresent(CallTarget.Kind.self, forKey: .kind) ?? .app
+            bundleIDs = try c.decode([String].self, forKey: .bundleIDs)
+            micAloneStarts = try c.decodeIfPresent(Bool.self, forKey: .micAloneStarts) ?? false
+            tapRule = try c.decodeIfPresent(TapRule.self, forKey: .tapRule) ?? .bundle
+            verified = try c.decodeIfPresent(Bool.self, forKey: .verified) ?? false
+            note = try c.decodeIfPresent(String.self, forKey: .note)
+        }
     }
 
     public var schema: Int
     public var apps: [Entry]
     /// Process name fragments (lower-cased) that never count as a call app.
     public var infra: [String]
+
+    public init(schema: Int = 1, apps: [Entry], infra: [String]) {
+        self.schema = schema
+        self.apps = apps
+        self.infra = infra
+    }
 
     /// The catalog shipped in the bundle.
     public static func bundled() throws -> AppCatalog {

@@ -66,6 +66,8 @@ public struct TrackEntry: Codable, Sendable, Equatable {
     public var inputDevice: String?
     public var filledSilenceSeconds: Double
     public var rebuilds: Int
+    /// Why compressing this track to AAC was refused (the CAF is kept); nil when it was not.
+    public var compressionError: String?
 
     public init(name: Name, file: String, duration: Double = 0, peakDB: Double = -120,
                 codec: Codec = .caf, inputDevice: String? = nil,

@@ -12,7 +12,7 @@ public enum TrackHealth: Sendable, Hashable, Codable {
 
 public enum RebuildReason: String, Sendable, Codable {
     case noBuffers, allZeroBuffers, defaultOutputChanged, sampleRateChanged,
-         streamFormatChanged, frameRateMismatch, targetRestarted, manual
+         streamFormatChanged, frameRateMismatch, targetRestarted, inputDeviceChanged, manual
 }
 
 /// What a recording is aimed at: which app, and which audio objects to tap.
