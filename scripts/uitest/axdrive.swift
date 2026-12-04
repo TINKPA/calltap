@@ -15,6 +15,8 @@ import ApplicationServices
 //   showmenu <id>             open the element's context menu (AXShowMenu, else a right-click)
 //   pick <title>              AXPress the open menu's item with this title
 //   menu                      click the menu bar extra (opens or closes its window)
+//   frame <id>                print x y width height (screen points, top-left origin)
+//   move <id> <x> <y>         move a window (e.g. to put a known backdrop behind the prompt panel)
 //   get <id> [attr]           print one attribute (default AXValue)
 //   set <id> <value>          set AXValue (number when it parses as one)
 //   search <text>             type into the window's search field
@@ -248,6 +250,17 @@ case "menu":
         usleep(60_000)
     }
     print("menu clicked at \(Int(c.x)),\(Int(c.y))")
+case "frame":
+    let e = need(arg(1))
+    var pt = CGPoint.zero, sz = CGSize.zero
+    if let p = attr(e, kAXPositionAttribute) { AXValueGetValue(p as! AXValue, .cgPoint, &pt) }
+    if let z = attr(e, kAXSizeAttribute) { AXValueGetValue(z as! AXValue, .cgSize, &sz) }
+    print("\(Int(pt.x)) \(Int(pt.y)) \(Int(sz.width)) \(Int(sz.height))")
+case "move":
+    let e = need(arg(1))
+    var pt = CGPoint(x: Double(arg(2)) ?? 0, y: Double(arg(3)) ?? 0)
+    let v = AXValueCreate(.cgPoint, &pt)!
+    print(AXUIElementSetAttributeValue(e, kAXPositionAttribute as CFString, v) == .success ? "moved" : "move failed")
 case "get":
     let e = need(arg(1))
     let a = args.count > 2 ? args[2] : kAXValueAttribute

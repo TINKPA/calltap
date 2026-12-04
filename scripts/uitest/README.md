@@ -31,6 +31,7 @@ The header of `axdrive.swift` lists every command. The ones a pass uses most:
 | `windows`, `tree [depth] [all]`, `ids` | See what is on screen; `all` includes disabled state and menus. |
 | `dupes` | Check identifiers: no two controls share one, no container passes its id to its children, and list controls without an id. Run it on every screen. |
 | `shot <prefix>` | Save each CallTap window as `<prefix>-<n>.png` (window only, no desktop). |
+| `frame <id>`, `move <id> x y` | Read a window's frame, move a window. A glass panel captured alone has no backdrop: move a CallTap window under it and `screencapture -R` the panel's frame. |
 
 Environment:
 
