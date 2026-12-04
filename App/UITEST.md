@@ -238,7 +238,7 @@ Each page's container is `onboarding.<page>`.
 | Page | Identifier | Check |
 |---|---|---|
 | Welcome | `onboarding.welcome` | Three feature lines. |
-| Consent | `onboarding.consent` | `onboarding.consentLink` opens docs/CONSENT.md on GitHub; Continue disabled until `onboarding.consentToggle` is checked. |
+| Consent | `onboarding.consent` | `onboarding.consentLink` opens the bundled consent notes in a sheet (`consent.sheet`, close with `consent.done`); Continue disabled until `onboarding.consentToggle` is checked. |
 | Microphone | `onboarding.microphone` | Card with badge and Allow… (`onboarding.microphone.request`) → system prompt; badge turns Allowed. |
 | System Audio | `onboarding.systemAudio` | `onboarding.systemAudio.runTest` → "Testing…", macOS may prompt; result `onboarding.systemAudio.result`: green "Test passed", red "Test failed: only silence" with `onboarding.systemAudio.openSettings`, or orange "could not run" + message. |
 | Notifications | `onboarding.notifications` | Allow… → system prompt. |

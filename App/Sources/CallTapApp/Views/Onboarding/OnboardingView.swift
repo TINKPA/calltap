@@ -47,8 +47,8 @@ struct OnboardingActions {
 struct OnboardingView: View {
     let state: OnboardingState
     let actions: OnboardingActions
+    @State private var showingConsent = false
 
-    static let consentURL = URL(string: "https://github.com/tinkpa/calltap/blob/main/docs/CONSENT.md")!
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,10 +83,14 @@ struct OnboardingView: View {
             OnboardingPage(symbol: "person.2.badge.key.fill", tint: .orange, title: L("Recording and consent"),
                            message: L("In many places everyone on a call must agree to be recorded. Tell the other people before you record, and follow the rules where you and they are. You are responsible for how you use CallTap.")) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Link(destination: Self.consentURL) {
-                        Label(L("Read about recording consent"), systemImage: "arrow.up.right.square")
+                    Button {
+                        showingConsent = true
+                    } label: {
+                        Label(L("Read about recording consent"), systemImage: "doc.text")
                     }
+                    .buttonStyle(.link)
                     .accessibilityIdentifier("onboarding.consentLink")
+                    .sheet(isPresented: $showingConsent) { ConsentSheet() }
                     Toggle(L("I understand"), isOn: Binding(get: { state.consentAcknowledged }, set: { actions.setConsent($0) }))
                         .toggleStyle(.checkbox)
                         .accessibilityIdentifier("onboarding.consentToggle")
