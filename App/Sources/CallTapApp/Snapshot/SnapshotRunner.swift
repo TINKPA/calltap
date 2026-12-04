@@ -166,7 +166,7 @@ enum SnapshotRunner {
         settings("general", GeneralPane(settings: .constant(s), launchAtLogin: item(good, .launchAtLogin),
                                         setLaunchAtLogin: { _ in }, openLoginItems: {}, chooseFolder: {},
                                         revealFolder: {}))
-        settings("general-restart", GeneralPane(settings: .constant(s), launchAtLogin: item(good, .launchAtLogin),
+        settings("general-switch", GeneralPane(settings: .constant(s), launchAtLogin: item(good, .launchAtLogin),
                                                 setLaunchAtLogin: { _ in }, openLoginItems: {}, chooseFolder: {},
                                                 revealFolder: {}, libraryChangePending: true))
         settings("general-approval", GeneralPane(settings: .constant(s),
@@ -225,7 +225,7 @@ enum SnapshotRunner {
         legacy("preview-library", .preview(LegacyImportPreview(importable: 1, alreadyImported: 0)), other: false)
         legacy("empty", .preview(LegacyImportPreview(importable: 0, alreadyImported: 0)))
         legacy("importing", .importing)
-        legacy("finished-restart", .finished(LegacyImportResult(imported: 128, alreadyImported: 3, skipped: 0)))
+        legacy("finished-switched", .finished(LegacyImportResult(imported: 128, alreadyImported: 3, skipped: 0)))
         legacy("finished-skipped", .finished(LegacyImportResult(imported: 12, alreadyImported: 0, skipped: 2)),
                other: false)
         legacy("failed", .failed("The folder “recordings” could not be opened because you don’t have permission to view it."))

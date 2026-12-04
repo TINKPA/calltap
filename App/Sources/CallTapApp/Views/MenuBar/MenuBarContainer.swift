@@ -20,10 +20,11 @@ struct MenuBarContainer: View {
         let controller = model.controller
         return MenuBarState(
             status: LiveStatus(controller.state),
+            detectionOn: model.detectionOn,
             remoteDB: controller.remoteLevel, micDB: controller.micLevel,
             mode: model.settings.value.startMode,
-            recordable: controller.state == .idle || LiveStatus(controller.state).isRecording
-                ? [] : controller.recordableApps(),
+            // Paused detection still allows recording by hand.
+            recordable: LiveStatus(controller.state).isQuiet ? controller.recordableApps() : [],
             missing: permissions.missingRequired,
             healthWarning: controller.healthWarning == .suspectNoPermission
                 ? L("The other side is recording as silence. Check System Audio Recording.") : nil,
@@ -40,7 +41,7 @@ struct MenuBarContainer: View {
             neverForApp: { controller.neverForApp() },
             record: { controller.startManually(target: $0) },
             stop: { controller.stop() },
-            setDetection: { on in if on != model.isListening { model.toggleDetection() } },
+            setDetection: { model.setDetection($0) },
             openPermissions: { dismiss(); model.showSettings(.permissions) },
             openSession: { id in dismiss(); model.library.selection = id; model.showLibrary() },
             openLibrary: { dismiss(); model.showLibrary() },

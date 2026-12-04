@@ -72,7 +72,8 @@ struct LibraryContainer: View {
 
     private var playerActions: PlayerActions {
         PlayerActions(togglePlay: player.togglePlay,
-                      seek: { time in player.seek(to: time); if !player.isPlaying { player.play() } },
+                      seek: { player.seek(to: $0) },
+                      playFrom: { time in player.seek(to: time); if !player.isPlaying { player.play() } },
                       toggleMute: player.toggleMute, toggleSolo: player.toggleSolo)
     }
 
@@ -93,6 +94,7 @@ struct LibraryContainer: View {
                 .accessibilityIdentifier("toolbar.more")
                 Button(L("Move to Trash"), systemImage: "trash", action: actions.trash)
                     .help(L("Move to Trash"))
+                    .disabled(actions.isLive)
                     .accessibilityIdentifier("toolbar.trash")
             }
         }
@@ -109,7 +111,8 @@ struct LibraryContainer: View {
                 renaming = id
             },
             trash: { trashing = id },
-            hookConfigured: model.settings.value.hookPath != nil)
+            hookConfigured: model.settings.value.hookPath != nil,
+            isLive: library.liveSessionID == id)
     }
 
     private func loadDetail() async {
@@ -129,6 +132,13 @@ struct LibraryContainer: View {
         guard let id = renaming else { return }
         renaming = nil
         let title = renameText
+        // Saving the automatic title unchanged would pin it, and a later
+        // summary title could no longer replace it.
+        if let manifest = library.manifests.first(where: { $0.id == id }),
+           !SessionPresentation.renameChangesTitle(manifest, to: title,
+                                                   current: library.items.first { $0.id == id }?.title) {
+            return
+        }
         Task {
             do { try await library.rename(id, to: title) } catch { actionError = error.localizedDescription }
         }
@@ -137,6 +147,8 @@ struct LibraryContainer: View {
     private func commitTrash() {
         guard let id = trashing else { return }
         trashing = nil
+        // Recording started on it while the dialog was open: keep the audio.
+        guard library.liveSessionID != id else { return }
         if library.selection == id { library.selection = nil }
         Task {
             do { try await library.trash(id) } catch { actionError = error.localizedDescription }

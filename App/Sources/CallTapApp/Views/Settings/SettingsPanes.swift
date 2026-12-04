@@ -15,11 +15,9 @@ struct GeneralPane: View {
     let openLoginItems: () -> Void
     let chooseFolder: () -> Void
     let revealFolder: () -> Void
-    /// The folder above is not the one in use yet; it applies after a restart.
+    /// The folder above is not the one in use yet: a call is being recorded
+    /// into the old one, and the switch happens when it ends.
     var libraryChangePending = false
-    /// No recording is open, so restarting loses nothing.
-    var canRestart = true
-    var restart: () -> Void = {}
 
     var body: some View {
         Form {
@@ -65,22 +63,15 @@ struct GeneralPane: View {
                         .accessibilityIdentifier("general.chooseLibrary")
                 }
                 if libraryChangePending {
-                    HStack(alignment: .firstTextBaseline) {
-                        Label {
-                            Text(canRestart ? L("CallTap switches to this folder when it restarts.")
-                                            : L("CallTap switches to this folder after this call, when it restarts."))
-                                .foregroundStyle(.secondary)
-                        } icon: {
-                            Image(systemName: "info.circle.fill").foregroundStyle(.tint)
-                        }
-                            .font(.callout)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("general.restartNotice")
-                        Spacer()
-                        Button(L("Restart Now"), action: restart)
-                            .disabled(!canRestart)
-                            .accessibilityIdentifier("general.restart")
+                    Label {
+                        Text(L("CallTap switches to this folder when the call being recorded ends."))
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "info.circle.fill").foregroundStyle(.tint)
                     }
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("general.switchNotice")
                 }
             }
 
@@ -162,7 +153,7 @@ struct AppsPane: View {
                     HStack {
                         AppEntryLabel(entry: entry)
                         Spacer()
-                        Button(L("Remove")) { settings.userApps.removeAll { $0.id == entry.id } }
+                        Button(L("Remove")) { UserApps.remove(entry.id, from: &settings) }
                             .accessibilityIdentifier("apps.remove.\(entry.id)")
                     }
                 }

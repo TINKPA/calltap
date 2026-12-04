@@ -43,15 +43,27 @@ final class LibraryModel: ObservableObject {
     init() {}
 
     /// Points the model at a (new) store and queue, e.g. after the library folder changed.
+    /// `queue.updates` is one stream with one consumer: cancelling its loop
+    /// would end the stream for good, so a new library with the same queue
+    /// keeps the loop that is already running.
     func bind(store: SessionStore, queue: PostProcessingQueue) {
+        let newLibrary = self.store.map { $0 !== store } ?? false
         self.store = store
-        self.queue = queue
-        progress = [:]
-        updatesTask?.cancel()
-        updatesTask = Task { [weak self] in
-            for await update in queue.updates {
-                guard let self else { return }
-                await self.apply(update)
+        if newLibrary {
+            manifests = []
+            summaryTitles = [:]
+            loadError = nil
+            hasLoaded = false
+        }
+        if self.queue !== queue {
+            self.queue = queue
+            progress = [:]
+            updatesTask?.cancel()
+            updatesTask = Task { [weak self] in
+                for await update in queue.updates {
+                    guard let self else { return }
+                    await self.apply(update)
+                }
             }
         }
         Task { await reload() }
@@ -77,10 +89,13 @@ final class LibraryModel: ObservableObject {
         guard let store else { return }
         do {
             let all = try await store.all()
+            // The library may have moved while this read was running.
+            guard store === self.store else { return }
             if all != manifests { manifests = all }
             loadError = nil
             await loadSummaryTitles(store: store)
         } catch {
+            guard store === self.store else { return }
             loadError = error.localizedDescription
         }
         if let queue { queued = Set(await queue.pending()) }
@@ -98,7 +113,7 @@ final class LibraryModel: ObservableObject {
                 titles[m.id] = SummaryDocument.title(in: text)
             }
         }
-        if titles != summaryTitles { summaryTitles = titles }
+        if titles != summaryTitles, store === self.store { summaryTitles = titles }
     }
 
     // MARK: Live refresh while a window shows the library
@@ -156,6 +171,8 @@ final class LibraryModel: ObservableObject {
 
     /// Re-runs `step` and everything after it (§7).
     func retry(_ id: UUID, from step: PostProcessingQueue.Step) async {
+        // An old failure would otherwise show until the new run reports.
+        progress[id] = nil
         await queue?.retry(id, from: step)
         await reload()
     }

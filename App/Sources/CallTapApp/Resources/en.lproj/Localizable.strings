@@ -54,8 +54,6 @@
 "CallTap only records apps on this list. Chat apps start when they play sound and use the microphone; meeting apps also start on the microphone alone." = "CallTap only records apps on this list. Chat apps start when they play sound and use the microphone; meeting apps also start on the microphone alone.";
 "CallTap records the other side from the call app's sound. macOS cannot report whether this is allowed, so CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test." = "CallTap records the other side from the call app's sound. macOS cannot report whether this is allowed, so CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test.";
 "CallTap records your side of the call from the microphone. It never changes your microphone's settings." = "CallTap records your side of the call from the microphone. It never changes your microphone's settings.";
-"CallTap switches to this folder after this call, when it restarts." = "CallTap switches to this folder after this call, when it restarts.";
-"CallTap switches to this folder when it restarts." = "CallTap switches to this folder when it restarts.";
 "CallTap will not record until you turn detection back on." = "CallTap will not record until you turn detection back on.";
 "Calls you record appear here." = "Calls you record appear here.";
 "Calls" = "Calls";
@@ -107,7 +105,6 @@
 "Import" = "Import";
 "Imported %@ recordings" = "Imported %@ recordings";
 "Imported 1 recording" = "Imported 1 recording";
-"Imported recordings appear in the Library only if it uses this folder. CallTap switches when it restarts." = "Imported recordings appear in the Library only if it uses this folder. CallTap switches when it restarts.";
 "Importing recordings…" = "Importing recordings…";
 "In many places everyone on a call must agree to be recorded. Tell the other people before you record, and follow the rules where you and they are. You are responsible for how you use CallTap." = "In many places everyone on a call must agree to be recorded. Tell the other people before you record, and follow the rules where you and they are. You are responsible for how you use CallTap.";
 "Installed" = "Installed";
@@ -222,8 +219,6 @@
 "Rename" = "Rename";
 "Rename…" = "Rename…";
 "Required to record" = "Required to record";
-"Restart Later" = "Restart Later";
-"Restart Now" = "Restart Now";
 "Restore Defaults" = "Restore Defaults";
 "Resume detection" = "Resume detection";
 "Run Hook Again" = "Run Hook Again";
@@ -335,3 +330,14 @@
 "macOS returned error %@." = "macOS returned error %@.";
 "s" = "s";
 "“Never for This App” puts apps here." = "“Never for This App” puts apps here.";
+"A track could not be compressed." = "A track could not be compressed.";
+"CallTap quit while recording; the recording ends there." = "CallTap quit while recording; the recording ends there.";
+"CallTap switches to this folder when the call being recorded ends." = "CallTap switches to this folder when the call being recorded ends.";
+"Imported recordings appear in the Library only if it uses this folder." = "Imported recordings appear in the Library only if it uses this folder.";
+"Microphone: %@" = "Microphone: %@";
+"The Library now shows this folder." = "The Library now shows this folder.";
+"The microphone could not be recorded; only the other side was." = "The microphone could not be recorded; only the other side was.";
+"The other side's track is empty." = "The other side's track is empty.";
+"The other side's track was not compressed: %@" = "The other side's track was not compressed: %@";
+"Your track is empty." = "Your track is empty.";
+"Your track was not compressed: %@" = "Your track was not compressed: %@";

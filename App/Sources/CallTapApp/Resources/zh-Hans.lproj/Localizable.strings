@@ -54,8 +54,6 @@
 "CallTap only records apps on this list. Chat apps start when they play sound and use the microphone; meeting apps also start on the microphone alone." = "CallTap 只录制列表中的应用。聊天应用在同时播放声音并使用麦克风时开始录音；会议应用只用麦克风也会开始。";
 "CallTap records the other side from the call app's sound. macOS cannot report whether this is allowed, so CallTap plays a short quiet tone and checks that it can hear it. macOS asks for permission during the test." = "CallTap 从通话应用的声音中录下对方。macOS 无法告知是否已允许，因此 CallTap 会播放一段很轻的提示音，检查能否听到它。测试期间 macOS 会请求权限。";
 "CallTap records your side of the call from the microphone. It never changes your microphone's settings." = "CallTap 通过麦克风录下你这一方，绝不会更改麦克风的设置。";
-"CallTap switches to this folder after this call, when it restarts." = "这通电话结束后，CallTap 重新启动时会改用这个文件夹。";
-"CallTap switches to this folder when it restarts." = "CallTap 重新启动后改用这个文件夹。";
 "CallTap will not record until you turn detection back on." = "重新打开侦测之前，CallTap 不会录音。";
 "Calls you record appear here." = "录下的通话会显示在这里。";
 "Calls" = "通话";
@@ -107,7 +105,6 @@
 "Import" = "导入";
 "Imported %@ recordings" = "已导入 %@ 个录音";
 "Imported 1 recording" = "已导入 1 个录音";
-"Imported recordings appear in the Library only if it uses this folder. CallTap switches when it restarts." = "只有资料库使用这个文件夹时，导入的录音才会出现在资料库里。CallTap 重新启动后切换。";
 "Importing recordings…" = "正在导入录音…";
 "In many places everyone on a call must agree to be recorded. Tell the other people before you record, and follow the rules where you and they are. You are responsible for how you use CallTap." = "在许多地区，录音须征得通话各方同意。录音前请告知对方，并遵守你和对方所在地的规定。如何使用 CallTap 由你自行负责。";
 "Installed" = "已安装";
@@ -222,8 +219,6 @@
 "Rename" = "重命名";
 "Rename…" = "重命名…";
 "Required to record" = "录音必需";
-"Restart Later" = "稍后重新启动";
-"Restart Now" = "立即重新启动";
 "Restore Defaults" = "恢复默认值";
 "Resume detection" = "恢复侦测";
 "Run Hook Again" = "重新运行钩子脚本";
@@ -335,3 +330,14 @@
 "macOS returned error %@." = "macOS 返回了错误 %@。";
 "s" = "秒";
 "“Never for This App” puts apps here." = "选择“此应用永不录音”的应用会列在这里。";
+"A track could not be compressed." = "有一条音轨没能压缩。";
+"CallTap quit while recording; the recording ends there." = "录音时 CallTap 退出了，录音到那里为止。";
+"CallTap switches to this folder when the call being recorded ends." = "正在录的这通电话结束后，CallTap 改用这个文件夹。";
+"Imported recordings appear in the Library only if it uses this folder." = "只有资料库使用这个文件夹时，导入的录音才会出现在资料库里。";
+"Microphone: %@" = "麦克风：%@";
+"The Library now shows this folder." = "资料库现在显示这个文件夹。";
+"The microphone could not be recorded; only the other side was." = "麦克风没能录下来，只录了对方。";
+"The other side's track is empty." = "对方的音轨是空的。";
+"The other side's track was not compressed: %@" = "对方的音轨没有压缩：%@";
+"Your track is empty." = "你的音轨是空的。";
+"Your track was not compressed: %@" = "你的音轨没有压缩：%@";

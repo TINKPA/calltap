@@ -1,6 +1,8 @@
 import AppKit
 import CallTapCore
 import Combine
+import Detection
+import Library
 import Recording
 import SwiftUI
 
@@ -70,8 +72,7 @@ final class AppModel: ObservableObject {
 
     init(controller: SessionController = .live()) {
         self.controller = controller
-        // `live()` opened the store at this path a moment ago.
-        activeLibraryURL = controller.settings.value.libraryURL
+        activeLibraryURL = controller.store.root
         permissions = PermissionCenter(probes: LivePermissionProbes(), settings: controller.settings)
         updater = UpdaterModel(automaticChecks: controller.settings.value.automaticUpdateChecks)
     }
@@ -79,13 +80,18 @@ final class AppModel: ObservableObject {
     /// The one settings store; the controller and every view share it.
     var settings: SettingsStore { controller.settings }
 
-    /// The library folder the running pipeline uses. The store fixes its root
-    /// at launch, so a folder chosen in Settings applies after a restart.
-    let activeLibraryURL: URL
+    /// The library folder the running pipeline uses. Follows `controller.store`,
+    /// which moves to a folder chosen in Settings as soon as no call is being recorded.
+    @Published private(set) var activeLibraryURL: URL
 
-    /// Settings name a different library folder than the one in use.
+    /// Settings name a different library folder than the one in use: the
+    /// switch waits for the call being recorded to end.
     var libraryChangePending: Bool {
-        settings.value.libraryURL.standardizedFileURL.path != activeLibraryURL.standardizedFileURL.path
+        Self.isPendingSwitch(settings: settings.value.libraryURL, active: activeLibraryURL)
+    }
+
+    nonisolated static func isPendingSwitch(settings: URL, active: URL) -> Bool {
+        settings.standardizedFileURL.path != active.standardizedFileURL.path
     }
 
     /// Called once, when the menu bar label first appears.
@@ -102,7 +108,9 @@ final class AppModel: ObservableObject {
         settings.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
-        controller.startListening()
+        // Nothing is recorded before the user has read the consent notice and
+        // chosen a library in onboarding; `finishOnboarding()` starts detection then.
+        if settings.value.onboardingCompleted { setDetection(true) }
         Task { await permissions.refresh() }
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--demo-prompt") {
@@ -119,6 +127,15 @@ final class AppModel: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] state in self?.controllerStateChanged(state) }
             .store(in: &cancellables)
+        // A library folder chosen in Settings: the controller swapped its store.
+        controller.$store
+            .dropFirst()
+            .sink { [weak self] store in self?.libraryChanged(to: store) }
+            .store(in: &cancellables)
+        controller.$automationConsentNeeded
+            .compactMap { $0 }
+            .sink { [weak self] bundleID in self?.askAutomation(for: bundleID) }
+            .store(in: &cancellables)
         controller.$showSystemAudioAlert
             .filter { $0 }
             .sink { [weak self] _ in self?.presentSystemAudioAlert() }
@@ -127,6 +144,25 @@ final class AppModel: ObservableObject {
         controller.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
+    }
+
+    private func libraryChanged(to store: SessionStore) {
+        activeLibraryURL = store.root
+        Log.session.info("library is now \(store.root.lastPathComponent, privacy: .public)")
+        library.selection = nil
+        library.bind(store: store, queue: controller.queue)
+    }
+
+    /// §6.2 hint 2: a browser is in a call and its tabs could tell a meeting
+    /// from a video once the user allows Automation. macOS asks once; the
+    /// answer is kept by the system, so the request is not repeated.
+    private func askAutomation(for bundleID: String) {
+        Task {
+            let answer = await AudioProcessMonitor.requestAutomationPermission(for: bundleID)
+            Log.detection.info("automation for \(bundleID, privacy: .public): \(String(describing: answer), privacy: .public)")
+            if controller.automationConsentNeeded == bundleID { controller.automationConsentNeeded = nil }
+            await permissions.refresh()
+        }
     }
 
     private func controllerStateChanged(_ state: SessionController.State) {
@@ -144,34 +180,20 @@ final class AppModel: ObservableObject {
 
     // MARK: Commands used by menus and panels
 
-    var isListening: Bool { controller.state != .idle }
+    /// The menu's "Detect calls" switch. Kept here because the controller's
+    /// state cannot show it while recording: pausing then leaves the
+    /// recording running (`.recording`) with detection already off.
+    @Published private(set) var detectionOn = false
 
-    func toggleDetection() {
-        if controller.state == .idle {
+    func setDetection(_ on: Bool) {
+        if on {
+            let wasIdle = controller.state == .idle
             controller.startListening()
+            // A monitor that cannot start leaves the controller idle, with `lastError` set.
+            detectionOn = !(wasIdle && controller.state == .idle)
         } else {
             controller.stopListening()
-        }
-    }
-
-    /// No recording is open, so a restart loses nothing.
-    var canRelaunch: Bool { LiveStatus(controller.state).isQuiet }
-
-    /// Quits and opens the app again, e.g. to switch to a new library folder.
-    /// The new instance starts only after this one has exited, so two
-    /// detectors never run at once.
-    func relaunch() {
-        guard canRelaunch else { return }
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$0\"",
-                          Bundle.main.bundleURL.path]
-        do {
-            try task.run()
-            NSApp.terminate(nil)
-        } catch {
-            Log.session.error("relaunch failed: \(String(describing: error), privacy: .public)")
+            detectionOn = false
         }
     }
 
@@ -213,11 +235,15 @@ final class AppModel: ObservableObject {
     }
 
     func finishOnboarding() {
+        let firstTime = !settings.value.onboardingCompleted
         settings.value.onboardingCompleted = true
+        // Only the first run starts detection; "Show Welcome Again" leaves it as it is.
+        if firstTime, !detectionOn { setDetection(true) }
     }
 
+    /// "Show Welcome Again": opens the window; detection and the
+    /// first-run flag stay as they are.
     func resetOnboarding() {
-        settings.value.onboardingCompleted = false
         showOnboarding()
     }
 

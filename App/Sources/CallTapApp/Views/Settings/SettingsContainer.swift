@@ -58,9 +58,7 @@ struct SettingsContainer: View {
                         openLoginItems: { SystemSettingsPane.loginItems.open() },
                         chooseFolder: chooseLibraryFolder,
                         revealFolder: revealLibraryFolder,
-                        libraryChangePending: model.libraryChangePending,
-                        canRestart: model.canRelaunch,
-                        restart: model.relaunch)
+                        libraryChangePending: model.libraryChangePending)
         case .permissions:
             PermissionsPane(items: permissions.items, actionError: permissions.actionError, perform: perform)
         case .apps:
@@ -148,8 +146,7 @@ struct SettingsContainer: View {
         do {
             let preview = try LegacyImportPreview.scan(folder)
             let other = folder.standardizedFileURL.path != model.activeLibraryURL.standardizedFileURL.path
-            legacyImport = LegacyImportState(folder: folder, phase: .preview(preview), isOtherFolder: other,
-                                             canRestart: model.canRelaunch)
+            legacyImport = LegacyImportState(folder: folder, phase: .preview(preview), isOtherFolder: other)
         } catch {
             failure = L("The folder could not be read: \(error.localizedDescription)")
         }
@@ -160,11 +157,7 @@ struct SettingsContainer: View {
             setUseAsLibrary: { legacyImport?.useAsLibrary = $0 },
             cancel: closeLegacyImport,
             start: startLegacyImport,
-            done: closeLegacyImport,
-            restart: {
-                closeLegacyImport()
-                model.relaunch()
-            })
+            done: closeLegacyImport)
     }
 
     private func startLegacyImport() {
@@ -173,19 +166,21 @@ struct SettingsContainer: View {
         importTask = Task {
             let phase: LegacyImportPhase
             do {
-                let report = try await BackendBridge.importLegacy(model.controller, from: state.folder)
+                let report = try await model.controller.importLegacy(from: state.folder)
                 phase = .finished(LegacyImportResult(report))
             } catch is CancellationError {
                 return
             } catch {
                 phase = .failed(error.localizedDescription)
             }
-            guard legacyImport?.folder == state.folder else { return }
-            if case .finished = phase, state.isOtherFolder, state.useAsLibrary {
+            guard var current = legacyImport, current.folder == state.folder else { return }
+            current.phase = phase
+            current.callInProgress = !LiveStatus(model.controller.state).isQuiet
+            // Switch only when the sheet says so: something was imported to show.
+            if LegacyImportSheet.switchedLibrary(current) {
                 settings.value.libraryPath = state.folder.path
             }
-            legacyImport?.phase = phase
-            legacyImport?.canRestart = model.canRelaunch
+            legacyImport = current
             if !state.isOtherFolder { await model.library.reload() }
         }
     }
@@ -242,7 +237,6 @@ struct SettingsContainer: View {
         guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
               let id = bundle.bundleIdentifier else { return }
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        guard !settings.value.userApps.contains(where: { $0.bundleIDs.contains(id) }) else { return }
-        settings.value.userApps.append(.userApp(bundleID: id, name: name))
+        UserApps.add(bundleID: id, name: name, to: &settings.value, catalog: catalogApps)
     }
 }

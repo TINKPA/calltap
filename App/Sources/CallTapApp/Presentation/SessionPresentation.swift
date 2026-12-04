@@ -98,6 +98,15 @@ enum SessionPresentation {
         return L("\(m.app) call")
     }
 
+    /// Whether Rename should write: the field was prefilled with the title
+    /// shown, so saving it unchanged on a session without a name of its own
+    /// is no rename at all.
+    static func renameChangesTitle(_ m: SessionManifest, to text: String, current: String?) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if m.userTitle == nil { return !trimmed.isEmpty && trimmed != current }
+        return true
+    }
+
     static func duration(_ m: SessionManifest) -> TimeInterval? {
         if let end = m.endedAt { return max(0, end.timeIntervalSince(m.startedAt)) }
         let longest = m.tracks.map(\.duration).max() ?? 0
@@ -124,18 +133,48 @@ enum SessionPresentation {
         }
     }
 
+    /// A health flag (`DetectionInfo.healthFlags`) in words. Unknown flags
+    /// keep their raw name so nothing is hidden.
+    static func flagMessage(_ flag: String) -> String {
+        switch flag {
+        case suspectNoPermissionFlag:
+            return L("The other side recorded as silence. System Audio Recording may be off.")
+        case "micUnavailable":
+            return L("The microphone could not be recorded; only the other side was.")
+        case "interrupted":
+            return L("CallTap quit while recording; the recording ends there.")
+        case "emptyTrack.remote":
+            return L("The other side's track is empty.")
+        case "emptyTrack.mic":
+            return L("Your track is empty.")
+        default:
+            if flag.hasPrefix("compressionFailed.") { return L("A track could not be compressed.") }
+            return L("Recording problem: \(flag)")
+        }
+    }
+
+    /// The microphone the "Me" track was recorded from, if the manifest names it.
+    static func inputDevice(_ m: SessionManifest) -> String? {
+        guard let name = m.tracks.first(where: { $0.name == .mic })?.inputDevice?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return name
+    }
+
     static func warnings(_ m: SessionManifest) -> [HealthWarning] {
         var result: [HealthWarning] = []
         for flag in m.detection.healthFlags {
-            if flag == suspectNoPermissionFlag {
-                result.append(HealthWarning(message: L("The other side recorded as silence. System Audio Recording may be off.")))
-            } else {
-                result.append(HealthWarning(message: L("Recording problem: \(flag)")))
-            }
+            result.append(HealthWarning(message: flagMessage(flag)))
         }
         if let remote = m.tracks.first(where: { $0.name == .remote }), remote.duration > 0, remote.peakDB <= -120,
            !m.detection.healthFlags.contains(suspectNoPermissionFlag) {
             result.append(HealthWarning(message: L("The other side's track is completely silent.")))
+        }
+        for track in m.tracks {
+            if let error = track.compressionError {
+                result.append(HealthWarning(message: track.name == .remote
+                    ? L("The other side's track was not compressed: \(error)")
+                    : L("Your track was not compressed: \(error)")))
+            }
         }
         if case .failed(let message) = m.summary {
             result.append(HealthWarning(message: L("Summary failed: \(message)")))
