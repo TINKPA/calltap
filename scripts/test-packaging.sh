@@ -62,6 +62,6 @@ print -n "dmg" > "$work/CallTap-1.2.0.dmg"
 grep -q 'version "1.2.0"' "$work/calltap.rb" || fail "render-cask: version"
 grep -q "sha256 \"$(shasum -a 256 "$work/CallTap-1.2.0.dmg" | cut -d' ' -f1)\"" "$work/calltap.rb" \
   || fail "render-cask: sha256"
-! grep -q '__' "$work/calltap.rb" || fail "render-cask: placeholder left"
+if grep -q '__' "$work/calltap.rb"; then fail "render-cask: placeholder left"; fi
 ruby -c "$work/calltap.rb" > /dev/null || fail "render-cask: ruby syntax"
 print "ok render-cask"

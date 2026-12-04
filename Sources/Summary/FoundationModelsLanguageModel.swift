@@ -100,6 +100,8 @@ struct FoundationModelsLanguageModel: SummaryLanguageModel {
     /// Maps the framework's errors onto the ones the map-reduce loop and the UI understand.
     /// macOS 27 reports `LanguageModelError`; macOS 26 the older `GenerationError`.
     static func translate(_ error: any Error) -> any Error {
+        // `LanguageModelError` ships in the macOS 27 SDK (Swift 6.4); older Xcodes skip it.
+        #if compiler(>=6.4)
         if #available(macOS 27.0, *), let error = error as? LanguageModelError {
             switch error {
             case .contextSizeExceeded: return SummaryModelError.contextSizeExceeded
@@ -108,6 +110,7 @@ struct FoundationModelsLanguageModel: SummaryLanguageModel {
             default: return error
             }
         }
+        #endif
         return translateLegacy(error)
     }
 
