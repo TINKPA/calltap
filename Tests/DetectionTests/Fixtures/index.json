@@ -1,0 +1,17 @@
+{
+  "app-restart-mid-call": "Zoom quits and relaunches within the idle window: re-resolve, no split",
+  "chrome-dictation-with-video": "Chrome uses mic and output, but only playback assertions: not a meeting",
+  "chrome-meet-webrtc": "Chrome Meet: WebRTC power assertion lets the browser start at 1.5 s",
+  "chrome-video-mic-elsewhere": "Chrome plays a video while Voice Memos records: Chrome never uses the mic, no start",
+  "facetime-mic-only": "FaceTime shows mic in use with output '-': mic alone starts it",
+  "permission-suspect-zero-remote": "Exact-zero remote flagged suspectNoPermission: warn once, never discard even with Screen Sharing on",
+  "safari-meet-webkit-gpu": "Safari Meet: no hint source, base rule (mic + output for 3 s) on the WebKit GPU process",
+  "screen-sharing-12h": "Screen Sharing (11-24/25: 4 sessions, 25 GB): remote silent for 90 s -> discard, suppress until the mic is released",
+  "screen-sharing-after-call": "A real call during Screen Sharing: had sound, then 10 min silent -> stop and keep",
+  "teams-back-to-back": "Teams back-to-back calls: new in-call assertion IDs within the idle window -> two sessions",
+  "tone-blips-without-mic": "Message tones and ringtones output without the mic: the mic gate holds",
+  "too-short-call": "An 8 s call ends shorter than minKeepSeconds: trashed",
+  "wechat-call": "A WeChat call outputs: start once the mic is also in use",
+  "wechat-voice-input": "WeChat voice input uses the mic without output: no start (32 false recordings, 11-06 to 11-21)",
+  "zoom-all-muted": "Zoom with everyone else muted: silence never stops a recording without Screen Sharing"
+}

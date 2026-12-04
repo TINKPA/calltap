@@ -1,0 +1,30 @@
+[
+  {
+    "action": {
+      "startRecording": {
+        "target": {
+          "appName": "Google Chrome",
+          "bundleID": "com.google.Chrome",
+          "catalogID": "chrome",
+          "kind": "browser",
+          "objectIDs": [
+            128,
+            129,
+            132
+          ],
+          "pid": 65865
+        },
+        "trigger": "webrtcAssertion"
+      }
+    },
+    "time": 7.0
+  },
+  {
+    "action": {
+      "stopRecording": {
+        "reason": "callEnded"
+      }
+    },
+    "time": 127.0
+  }
+]

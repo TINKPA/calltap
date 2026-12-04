@@ -1,0 +1,34 @@
+[
+  {
+    "action": {
+      "startRecording": {
+        "target": {
+          "appName": "FaceTime",
+          "bundleID": "com.apple.avconferenced",
+          "catalogID": "facetime",
+          "kind": "app",
+          "objectIDs": [
+            61
+          ],
+          "pid": 897
+        },
+        "trigger": "output+mic"
+      }
+    },
+    "time": 4.0
+  },
+  {
+    "action": {
+      "warnNoPermission": {}
+    },
+    "time": 66.0
+  },
+  {
+    "action": {
+      "stopRecording": {
+        "reason": "callEnded"
+      }
+    },
+    "time": 157.0
+  }
+]

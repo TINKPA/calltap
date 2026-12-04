@@ -27,6 +27,19 @@ public struct AppCatalog: Sendable, Codable, Equatable {
         public var verified: Bool
         /// Shown with the app name, e.g. "Continuity calls run here".
         public var note: String?
+
+        /// For apps the user adds in Settings › Apps.
+        public init(id: String, name: String, kind: CallTarget.Kind, bundleIDs: [String], micAloneStarts: Bool,
+                    tapRule: TapRule = .bundle, verified: Bool = false, note: String? = nil) {
+            self.id = id
+            self.name = name
+            self.kind = kind
+            self.bundleIDs = bundleIDs
+            self.micAloneStarts = micAloneStarts
+            self.tapRule = tapRule
+            self.verified = verified
+            self.note = note
+        }
     }
 
     public var schema: Int
@@ -58,6 +71,7 @@ public struct AppCatalog: Sendable, Codable, Equatable {
         }.max { $0.bundleIDs.map(\.count).max() ?? 0 < $1.bundleIDs.map(\.count).max() ?? 0 }
     }
 
+    /// Whether `process` is a system audio service that never counts as a call app.
     public func isInfra(_ process: AudioProcessInfo) -> Bool {
         let haystack = (process.bundleID + " " + process.name).lowercased()
         return infra.contains { haystack.contains($0) }

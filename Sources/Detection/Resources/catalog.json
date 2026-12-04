@@ -10,8 +10,8 @@
       ],
       "micAloneStarts": true,
       "tapRule": "bundle",
-      "verified": false,
-      "note": "Also carries iPhone calls answered on the Mac (Continuity); labelled Phone when com.apple.mobilephone runs"
+      "verified": true,
+      "note": "Also carries iPhone calls answered on the Mac (Continuity); labelled Phone when com.apple.mobilephone runs. Tap verified on real calls (macOS 27)"
     },
     {
       "id": "zoom",
@@ -23,7 +23,8 @@
       ],
       "micAloneStarts": true,
       "tapRule": "bundle",
-      "verified": false
+      "verified": true,
+      "note": "Tap on us.zoom.xos verified on a real call (macOS 27); caphost is Zoom's capture helper"
     },
     {
       "id": "teams",
@@ -57,7 +58,8 @@
       ],
       "micAloneStarts": true,
       "tapRule": "bundle",
-      "verified": false
+      "verified": false,
+      "note": "Bundle ID checked against an installed copy; tap not yet verified on a call"
     },
     {
       "id": "skype",
@@ -65,6 +67,30 @@
       "kind": "meeting",
       "bundleIDs": [
         "com.skype.skype"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false,
+      "note": "Skype was retired in May 2025; kept for machines that still have it"
+    },
+    {
+      "id": "goto",
+      "name": "GoTo Meeting",
+      "kind": "meeting",
+      "bundleIDs": [
+        "com.logmein.goto",
+        "com.logmein.GoToMeeting"
+      ],
+      "micAloneStarts": true,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "ringcentral",
+      "name": "RingCentral",
+      "kind": "meeting",
+      "bundleIDs": [
+        "com.ringcentral.glip"
       ],
       "micAloneStarts": true,
       "tapRule": "bundle",
@@ -80,7 +106,7 @@
       "micAloneStarts": false,
       "tapRule": "bundle",
       "verified": false,
-      "note": "Voice input and hold-to-talk use the mic; output is required to start"
+      "note": "Voice input and hold-to-talk use the mic; output is required to start. Bundle ID checked against an installed copy"
     },
     {
       "id": "whatsapp",
@@ -146,6 +172,61 @@
       "kind": "chat",
       "bundleIDs": [
         "com.tinyspeck.slackmacgap"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "wecom",
+      "name": "WeCom",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.tencent.WeWorkMac"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "qq",
+      "name": "QQ",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.tencent.qq"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "signal",
+      "name": "Signal",
+      "kind": "chat",
+      "bundleIDs": [
+        "org.whispersystems.signal-desktop"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "line",
+      "name": "LINE",
+      "kind": "chat",
+      "bundleIDs": [
+        "jp.naver.line.mac"
+      ],
+      "micAloneStarts": false,
+      "tapRule": "bundle",
+      "verified": false
+    },
+    {
+      "id": "viber",
+      "name": "Viber",
+      "kind": "chat",
+      "bundleIDs": [
+        "com.viber.osx"
       ],
       "micAloneStarts": false,
       "tapRule": "bundle",

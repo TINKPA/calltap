@@ -1,0 +1,56 @@
+[
+  {
+    "action": {
+      "startRecording": {
+        "target": {
+          "appName": "Microsoft Teams",
+          "bundleID": "com.microsoft.teams2",
+          "catalogID": "teams",
+          "kind": "meeting",
+          "objectIDs": [
+            100,
+            101
+          ],
+          "pid": 4000
+        },
+        "trigger": "output+mic"
+      }
+    },
+    "time": 5.0
+  },
+  {
+    "action": {
+      "stopRecording": {
+        "reason": "newCallStarted"
+      }
+    },
+    "time": 65.0
+  },
+  {
+    "action": {
+      "startRecording": {
+        "target": {
+          "appName": "Microsoft Teams",
+          "bundleID": "com.microsoft.teams2",
+          "catalogID": "teams",
+          "kind": "meeting",
+          "objectIDs": [
+            100,
+            101
+          ],
+          "pid": 4000
+        },
+        "trigger": "newCall"
+      }
+    },
+    "time": 65.0
+  },
+  {
+    "action": {
+      "stopRecording": {
+        "reason": "callEnded"
+      }
+    },
+    "time": 137.0
+  }
+]
