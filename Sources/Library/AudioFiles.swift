@@ -192,15 +192,16 @@ private final class Resampler {
 
     /// Feeds one input buffer and hands every produced buffer to `sink`.
     func convert(_ input: AVAudioPCMBuffer, sink: (AVAudioPCMBuffer) throws -> Void) throws {
-        var consumed = false
+        // The converter calls the block synchronously inside `convert`, but the
+        // macOS 26 SDK marks it @Sendable, so the state travels in a box.
+        let feed = OneShotFeed(input)
         try drain(sink) { _, status in
-            if consumed {
+            guard let buffer = feed.take() else {
                 status.pointee = .noDataNow
                 return nil
             }
-            consumed = true
             status.pointee = .haveData
-            return input
+            return buffer
         }
     }
 
@@ -221,5 +222,15 @@ private final class Resampler {
             if output.frameLength > 0 { try sink(output) }
             if status != .haveData { return }
         }
+    }
+}
+
+/// Hands its buffer out once. Used only on the thread that runs `convert`.
+private final class OneShotFeed: @unchecked Sendable {
+    private var buffer: AVAudioPCMBuffer?
+    init(_ buffer: AVAudioPCMBuffer) { self.buffer = buffer }
+    func take() -> AVAudioPCMBuffer? {
+        defer { buffer = nil }
+        return buffer
     }
 }

@@ -131,7 +131,7 @@ final class TrackFile {
         conversion.output.frameLength = 0
         self.conversion = conversion
 
-        let input = conversion.input
+        nonisolated(unsafe) let input = conversion.input
         nonisolated(unsafe) var supplied = false
         var error: NSError?
         let status = conversion.converter.convert(to: conversion.output, error: &error) { _, inputStatus in
