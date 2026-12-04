@@ -47,6 +47,16 @@ import UserNotifications
         #expect(PermissionMapper.systemAudio(preflight: .granted, lastTest: nil, running: false).status == .allowed)
     }
 
+    @Test func systemAudioPassedTestBeatsNotAsked() {
+        // Seen live: preflight kept saying "not asked" after a test captured −26 dB.
+        let passed = SelfTestRecord(outcome: .passed(peakDB: -26), date: Date())
+        let item = PermissionMapper.systemAudio(preflight: .notDetermined, lastTest: passed, running: false)
+        #expect(item.status == .allowed)
+        #expect(item.actions == [.runTest])
+        let silent = SelfTestRecord(outcome: .silent, date: Date())
+        #expect(PermissionMapper.systemAudio(preflight: .notDetermined, lastTest: silent, running: false).status == .notAsked)
+    }
+
     @Test func systemAudioWhileTesting() {
         let item = PermissionMapper.systemAudio(preflight: .unknown, lastTest: nil, running: true)
         #expect(item.actions.isEmpty)

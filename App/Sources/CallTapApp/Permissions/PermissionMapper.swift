@@ -107,7 +107,14 @@ enum PermissionMapper {
         switch preflight {
         case .granted: item.status = .allowed
         case .denied: item.status = .denied; item.actions = [.openSettings, .runTest]
-        case .notDetermined: item.status = .notAsked; item.actions = [.request]
+        case .notDetermined:
+            // macOS can keep answering "not asked" after capture already works;
+            // a passed test is the stronger evidence.
+            if case .passed = lastTest?.outcome {
+                item.status = .allowed
+            } else {
+                item.status = .notAsked; item.actions = [.request]
+            }
         case .unknown:
             switch lastTest?.outcome {
             case .passed: item.status = .allowed

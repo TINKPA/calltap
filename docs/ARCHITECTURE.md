@@ -810,6 +810,12 @@ Live checks done on 2026-12-04 with the installed ad-hoc build:
   has registered once, even from ~/Applications, so `.notFound` now maps to
   "Off" with a switch. Turning it on in General showed "On"; turning it off
   showed "Off" again.
+- System Audio: after "Allow…" the self-test captured −26 dB while
+  `TCCAccessPreflight` kept answering "not asked", so the row stayed on
+  "Not asked yet". A passed test now outranks "not asked" (a denied
+  preflight still wins).
+- Every ad-hoc rebuild changes the code signature, so macOS forgets the
+  Microphone grant and asks again. A release certificate (§9) ends this.
 
 
 Decisions for the author:
