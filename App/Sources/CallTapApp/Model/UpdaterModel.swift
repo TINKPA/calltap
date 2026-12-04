@@ -1,0 +1,58 @@
+import Foundation
+import Sparkle
+
+/// Sparkle behind a small observable surface.
+///
+/// The updater starts only when automatic checks are on or the user clicks
+/// Check for Updates, because starting it is what contacts the network and
+/// §11 promises no network without opt-in.
+@MainActor
+final class UpdaterModel: ObservableObject {
+    @Published private(set) var started = false
+    @Published private(set) var automaticChecks: Bool
+    @Published private(set) var lastCheck: Date?
+    @Published private(set) var error: String?
+
+    private let controller: SPUStandardUpdaterController
+
+    init(automaticChecks: Bool) {
+        controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil,
+                                                  userDriverDelegate: nil)
+        self.automaticChecks = automaticChecks
+        if automaticChecks { start() }
+    }
+
+    var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
+        let build = info?["CFBundleVersion"] as? String ?? "–"
+        return "\(short) (\(build))"
+    }
+
+    @discardableResult
+    private func start() -> Bool {
+        guard !started else { return true }
+        do {
+            try controller.updater.start()
+            started = true
+            error = nil
+            controller.updater.automaticallyChecksForUpdates = automaticChecks
+            lastCheck = controller.updater.lastUpdateCheckDate
+        } catch {
+            self.error = error.localizedDescription
+        }
+        return started
+    }
+
+    func checkForUpdates() {
+        guard start() else { return }
+        controller.checkForUpdates(nil)
+        lastCheck = controller.updater.lastUpdateCheckDate ?? Date()
+    }
+
+    func setAutomaticChecks(_ on: Bool) {
+        automaticChecks = on
+        if on { start() }
+        if started { controller.updater.automaticallyChecksForUpdates = on }
+    }
+}

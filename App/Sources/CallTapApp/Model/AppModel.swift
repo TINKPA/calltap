@@ -1,0 +1,203 @@
+import AppKit
+import CallTapCore
+import Combine
+import Recording
+import SwiftUI
+
+/// Settings tabs, in toolbar order.
+enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
+    case general, permissions, apps, browsers, transcription, summary, hook, updates, advanced
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: L("General")
+        case .permissions: L("Permissions")
+        case .apps: L("Apps")
+        case .browsers: L("Browsers")
+        case .transcription: L("Transcription")
+        case .summary: L("Summary")
+        case .hook: L("Hook")
+        case .updates: L("Updates")
+        case .advanced: L("Advanced")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .permissions: "hand.raised"
+        case .apps: "square.grid.2x2"
+        case .browsers: "globe"
+        case .transcription: "captions.bubble"
+        case .summary: "text.alignleft"
+        case .hook: "terminal"
+        case .updates: "arrow.triangle.2.circlepath"
+        case .advanced: "slider.horizontal.3"
+        }
+    }
+}
+
+/// Identifiers of the SwiftUI window scenes.
+enum WindowID {
+    static let library = "library"
+    static let onboarding = "onboarding"
+}
+
+/// Composition root: owns the long-lived models and wires them together.
+/// Views get what they need from here through thin containers.
+@MainActor
+final class AppModel: ObservableObject {
+    let settings: SettingsStore
+    let permissions: PermissionCenter
+    let updater: UpdaterModel
+    let library = LibraryModel()
+    let notifier = Notifier()
+    @Published private(set) var services: AppServices
+    @Published var settingsTab: SettingsTab = .general
+
+    /// Captured from the menu bar label (the one view alive from launch), so
+    /// code outside views can open windows.
+    var openWindow: OpenWindowAction?
+    /// Captured likewise, for "Settings…" from outside a view.
+    var openSettings: OpenSettingsAction?
+
+    private var promptPanel: PromptPanelController?
+    private var cancellables: Set<AnyCancellable> = []
+    private var controllerCancellables: Set<AnyCancellable> = []
+    private var started = false
+    private var shouldListen = true
+
+    init() {
+        let settings = SettingsStore()
+        self.settings = settings
+        permissions = PermissionCenter(probes: LivePermissionProbes(), settings: settings)
+        updater = UpdaterModel(automaticChecks: settings.value.automaticUpdateChecks)
+        services = AppServices(settings: settings)
+    }
+
+    var controller: SessionController { services.controller }
+
+    /// Called once, when the menu bar label first appears.
+    func start() {
+        guard !started else { return }
+        started = true
+        library.bind(store: services.store, queue: services.queue)
+        library.onFinished = { [weak self] item in self?.notifier.sessionReady(item) }
+        notifier.onOpen = { [weak self] in self?.showLibrary() }
+        promptPanel = PromptPanelController(model: self)
+        observeController()
+        settings.$value
+            .map(AppServices.Key.init)
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.rebuildServicesIfIdle() }
+            .store(in: &cancellables)
+        controller.startListening()
+        Task { await permissions.refresh() }
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--demo-prompt") {
+            promptPanel?.showDemo(i + 1 < args.count ? args[i + 1] : "ask")
+        } else if !settings.value.onboardingCompleted {
+            showOnboarding()
+        }
+    }
+
+    private func observeController() {
+        controllerCancellables = []
+        controller.$state
+            .removeDuplicates()
+            .sink { [weak self] state in self?.controllerStateChanged(state) }
+            .store(in: &controllerCancellables)
+        controller.$showSystemAudioAlert
+            .filter { $0 }
+            .sink { [weak self] _ in self?.presentSystemAudioAlert() }
+            .store(in: &controllerCancellables)
+        // Re-publish so containers observing AppModel redraw on controller changes.
+        controller.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &controllerCancellables)
+    }
+
+    private func controllerStateChanged(_ state: SessionController.State) {
+        switch state {
+        case .pending(let s), .recording(let s): library.liveSessionID = s.id
+        default:
+            if library.liveSessionID != nil {
+                library.liveSessionID = nil
+                Task { await library.reload() }
+            }
+        }
+        promptPanel?.update(for: state, mode: settings.value.startMode)
+        if case .listening = state { rebuildServicesIfIdle() }
+        if case .idle = state { rebuildServicesIfIdle() }
+    }
+
+    /// Library folder or app list changed: build a new pipeline, but never
+    /// while a call is being recorded (it is retried when the call ends).
+    private func rebuildServicesIfIdle() {
+        guard AppServices.Key(settings.value) != services.key else { return }
+        switch controller.state {
+        case .idle, .listening: break
+        default: return
+        }
+        let wasListening = controller.state == .listening
+        controller.stopListening()
+        services = AppServices(settings: settings)
+        library.bind(store: services.store, queue: services.queue)
+        observeController()
+        if wasListening && shouldListen { controller.startListening() }
+    }
+
+    // MARK: Commands used by menus and panels
+
+    var isListening: Bool { controller.state != .idle }
+
+    func toggleDetection() {
+        if controller.state == .idle {
+            shouldListen = true
+            controller.startListening()
+        } else {
+            shouldListen = false
+            controller.stopListening()
+        }
+    }
+
+    func showLibrary() {
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow?(id: WindowID.library)
+    }
+
+    func showOnboarding() {
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow?(id: WindowID.onboarding)
+    }
+
+    func showSettings(_ tab: SettingsTab? = nil) {
+        if let tab { settingsTab = tab }
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings?()
+    }
+
+    func finishOnboarding() {
+        settings.value.onboardingCompleted = true
+    }
+
+    func resetOnboarding() {
+        settings.value.onboardingCompleted = false
+        showOnboarding()
+    }
+
+    /// §6.1 rule 7: one alert per launch when the remote side records as exact zeros.
+    private func presentSystemAudioAlert() {
+        controller.showSystemAudioAlert = false
+        let alert = NSAlert()
+        alert.messageText = L("The other side is recording as silence")
+        alert.informativeText = L("CallTap may not be allowed to record system audio. Turn on CallTap in System Settings › Privacy & Security › Screen & System Audio Recording. This recording will be kept.")
+        alert.addButton(withTitle: L("Open System Settings"))
+        alert.addButton(withTitle: L("Not Now"))
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { SystemSettingsPane.systemAudio.open() }
+    }
+}
