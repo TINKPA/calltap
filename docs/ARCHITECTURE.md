@@ -324,7 +324,8 @@ minutes of it (`SessionController.saveDetectionTrace(to:)`).
 Owns the one live session, feeds `CallDetector`, writes the manifest, then
 hands the finished session to the post-processing queue (§7). Sessions
 shorter than `minKeepSeconds` (default 20 s) go to the Trash with reason
-`.tooShort`.
+`.tooShort`, unless the user started the recording or chose Keep: those are
+kept whatever their length, even when the detector reports `.tooShort`.
 
 Settings reach the live parts without a relaunch: the merged catalog (user
 apps added, "Never" apps removed) rebuilds the detector and goes to

@@ -160,6 +160,31 @@ final class Harness {
         #expect(try await h.manifests().count == 1)
     }
 
+    /// The detector discards a short call as `.tooShort` without knowing the
+    /// user kept it or pressed Record: the controller keeps it anyway.
+    @Test(arguments: [SessionController.Mode.ask, .manual])
+    func detectorTooShortNeverTrashesAChosenRecording(mode: SessionController.Mode) async throws {
+        let h = try await Harness(mode: mode)
+        if mode == .manual {
+            h.controller.startManually(target: Harness.zoom)
+            await h.controller.settle()
+        } else {
+            await h.start()
+            h.controller.keep()
+        }
+        await h.tick(7, [.discardRecording(reason: .tooShort)], processes: [])
+        await h.queue.waitUntilIdle()
+        let m = try #require(try await h.manifests().first)
+        #expect(m.detection.stopReason == "callEnded")
+    }
+
+    @Test func detectorTooShortTrashesAnUnansweredRecording() async throws {
+        let h = try await Harness(mode: .auto)
+        await h.start()
+        await h.tick(7, [.discardRecording(reason: .tooShort)], processes: [])
+        #expect(try await h.manifests().isEmpty)
+    }
+
     /// Quitting mid-call: stopAndWait closes the session before returning.
     @Test func stopAndWaitFinishesTheSession() async throws {
         let h = try await Harness(mode: .auto)

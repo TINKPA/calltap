@@ -302,8 +302,14 @@ public final class SessionController: ObservableObject {
             case .auto:
                 await begin(target: target, trigger: trigger, mode: .auto)
             }
+        case .stopRecording(.tooShort), .discardRecording(.tooShort):
+            // The detector judges length only; a recording the user started
+            // or kept is never trashed for it (see `finish`).
+            let kept = live?.userChose == true
+            await finish(reason: kept ? StopReason.callEnded.rawValue : StopReason.tooShort.rawValue,
+                         discard: !kept, quietApp: false)
         case .stopRecording(let reason):
-            await finish(reason: reason.rawValue, discard: reason == .tooShort, quietApp: false)
+            await finish(reason: reason.rawValue, discard: false, quietApp: false)
         case .discardRecording(let reason):
             await finish(reason: reason.rawValue, discard: true, quietApp: reason == .userSkipped)
         case .suppress(let bundleID):
