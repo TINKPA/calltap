@@ -104,7 +104,7 @@ private func manifest() -> SessionManifest {
         (sleep 2; touch '\(marker.path)') &
         echo started >&2
         sleep 30
-        """), timeout: 0.5)
+        """), timeout: 0.5, killGrace: 1)
     let status = try await hook.run(sessionDir: box.sessionDir, manifest: manifest())
     #expect(status.timedOut)
     #expect(status.exitCode == 128 + SIGTERM)
@@ -121,6 +121,21 @@ private func manifest() -> SessionManifest {
     #expect(status.timedOut)
     #expect(status.exitCode == 128 + SIGKILL)
     #expect(status.duration < 5)
+}
+
+/// The script itself dies on SIGTERM, but a child that ignores it must still get SIGKILL.
+@Test func timeoutKillsAChildThatOutlivesTheScript() async throws {
+    let box = try Sandbox()
+    let marker = box.root.appending(path: "stubborn-child-survived")
+    let hook = PostSessionHook(executable: try box.script("""
+        (trap '' TERM; sleep 2; touch '\(marker.path)') &
+        sleep 30
+        """), timeout: 0.3, killGrace: 0.5)
+    let status = try await hook.run(sessionDir: box.sessionDir, manifest: manifest())
+    #expect(status.timedOut)
+    #expect(status.exitCode == 128 + SIGTERM)
+    try await Task.sleep(for: .seconds(2.5))
+    #expect(!FileManager.default.fileExists(atPath: marker.path), "the child ignoring SIGTERM should be killed")
 }
 
 @Test func backgroundChildHoldingStderrDoesNotBlock() async throws {

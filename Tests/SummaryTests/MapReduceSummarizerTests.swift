@@ -59,6 +59,11 @@ private func transcriptLines(in prompts: [String]) -> [String] {
     #expect(FoundationModelsSummarizer.estimateTokens("你好世界") == 3)          // 4 × 0.6 = 2.4 → 3
     #expect(FoundationModelsSummarizer.estimateTokens("hello there world") == 5) // 3 × 1.4 = 4.2 → 5
     #expect(FoundationModelsSummarizer.estimateTokens("我们 meet 明天") == 4)     // 4 × 0.6 + 1 × 1.4 = 3.8 → 4
+    // Kana, Hangul and non-ASCII words are not free.
+    #expect(FoundationModelsSummarizer.estimateTokens("こんにちは") == 3)        // 5 × 0.6 = 3
+    #expect(FoundationModelsSummarizer.estimateTokens("안녕하세요") == 3)        // 5 × 0.6 = 3
+    #expect(FoundationModelsSummarizer.estimateTokens("Xin chào Việt Nam") == 6) // 4 × 1.4 = 5.6 → 6
+    #expect(FoundationModelsSummarizer.estimateTokens("Привет, мир") == 3)      // 2 × 1.4 = 2.8 → 3
 }
 
 @Test func shortTranscriptIsOneRequest() async throws {

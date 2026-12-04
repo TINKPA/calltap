@@ -22,6 +22,10 @@ import Testing
         let folder = try await store.create(app: "Zoom", bundleID: "us.zoom.xos", detection: zoomDetection)
         try await store.setTitle("Call with a named person", for: folder.id)
         try await store.setTags(["private"], for: folder.id)
+        try await store.update(folder.id) {
+            $0.hook = HookStatus(exitCode: 1, stderrTail: "could not file the call with Alex Example\n", duration: 1,
+                                 timedOut: false, ranAt: Date())
+        }
         try AudioFixture.write(folder.url.appendingPathComponent("remote.caf"), seconds: 0.2, channels: 2)
         try Data("secret words".utf8).write(to: folder.url.appendingPathComponent("transcript.md"))
         let extra = box.base.appendingPathComponent("queue.json")
@@ -51,6 +55,8 @@ import Testing
         let manifestText = try run("/usr/bin/unzip", ["-p", zip.path, manifestEntry])
         #expect(!manifestText.contains("named person"), "titles are redacted")
         #expect(!manifestText.contains("private"), "tags are redacted")
+        #expect(!manifestText.contains("Alex Example"), "the hook's stderr is redacted")
+        #expect(manifestText.contains("redacted, 42 bytes"))
         #expect(manifestText.contains("us.zoom.xos"))
 
         let listing = try run("/usr/bin/unzip", ["-p", zip.path, try #require(entries.first { $0.hasSuffix("files.txt") })])

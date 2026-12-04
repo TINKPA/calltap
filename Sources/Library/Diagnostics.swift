@@ -8,10 +8,11 @@ import OSLog
 /// system info, and any extra files the caller adds (settings, queue state).
 ///
 /// Audio, transcripts and summaries are never included. By default user
-/// titles and tags are cleared too, since people often put names in them.
+/// titles, tags and the hook's stderr are cleared too, since they often
+/// carry names or call content.
 public enum Diagnostics {
     public struct Options: Sendable {
-        /// Clear `userTitle` and `tags` in the exported manifests.
+        /// Clear `userTitle`, `tags` and `hook.stderrTail` in the exported manifests.
         public var redactUserText: Bool
         /// How far back to read this process's log.
         public var logWindow: TimeInterval
@@ -92,6 +93,10 @@ public enum Diagnostics {
                 if redact {
                     manifest.userTitle = nil
                     manifest.tags = []
+                    // The user's hook may echo transcript lines, names or paths to stderr.
+                    if let tail = manifest.hook?.stderrTail, !tail.isEmpty {
+                        manifest.hook?.stderrTail = "(redacted, \(tail.utf8.count) bytes)"
+                    }
                 }
                 try SessionStore.writeManifest(manifest, to: out.appendingPathComponent(SessionStore.manifestName))
             } else if fm.fileExists(atPath: manifestURL.path) {
