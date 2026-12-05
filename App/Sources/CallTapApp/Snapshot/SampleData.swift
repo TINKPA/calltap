@@ -172,7 +172,8 @@ enum SampleData {
             return PermissionReadings(
                 microphone: .restricted, systemAudioPreflight: .unknown, notifications: nil,
                 speechRecognition: .restricted,
-                browsers: [.init(browser: chrome, running: true, automation: -1708)],
+                browsers: [.init(browser: safari, running: true, automation: PermissionMapper.aeNoAnswer),
+                           .init(browser: chrome, running: true, automation: -1708)],
                 accessibilityTrusted: true, loginItem: .notFound, speechModel: .needsDownload,
                 appleIntelligence: .needsDownload)
         }
