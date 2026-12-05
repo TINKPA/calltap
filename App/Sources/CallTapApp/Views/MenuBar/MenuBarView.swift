@@ -15,6 +15,8 @@ struct MenuBarState {
     var missing: [PermissionItem] = []
     var healthWarning: String?
     var lastError: String?
+    /// Welcome not finished: nothing is detected until it is (consent first).
+    var setupPending = false
     var recent: [SessionListItem] = []
     var now = Date()
 
@@ -32,6 +34,7 @@ struct MenuBarActions {
     var stop: () -> Void = {}
     var setDetection: (Bool) -> Void = { _ in }
     var openPermissions: () -> Void = {}
+    var openOnboarding: () -> Void = {}
     var openSession: (UUID) -> Void = { _ in }
     var openLibrary: () -> Void = {}
     var openSettings: () -> Void = {}
@@ -187,8 +190,16 @@ struct MenuBarView: View {
 
     @ViewBuilder
     private var warnings: some View {
-        if !state.missing.isEmpty || state.healthWarning != nil || state.lastError != nil {
+        if state.setupPending || !state.missing.isEmpty || state.healthWarning != nil || state.lastError != nil {
             VStack(alignment: .leading, spacing: 0) {
+                if state.setupPending {
+                    Button(action: actions.openOnboarding) {
+                        warningLabel(L("Calls are not detected until you finish setup."))
+                    }
+                    .buttonStyle(MenuItemButtonStyle())
+                    .help(L("Open the Welcome window"))
+                    .accessibilityIdentifier("menu.finishSetup")
+                }
                 ForEach(state.missing) { item in
                     Button(action: actions.openPermissions) {
                         warningLabel(L("\(item.title): \(StatusBadge.defaultLabel(item.status))"))

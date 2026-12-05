@@ -32,6 +32,7 @@ struct MenuBarContainer: View {
             healthWarning: controller.healthWarning == .suspectNoPermission
                 ? L("The other side is recording as silence. Check System Audio Recording.") : nil,
             lastError: controller.lastError,
+            setupPending: !model.settings.value.onboardingCompleted,
             recent: Array(library.items.prefix(5)),
             now: now)
     }
@@ -46,6 +47,7 @@ struct MenuBarContainer: View {
             stop: { controller.stop() },
             setDetection: { model.setDetection($0) },
             openPermissions: { dismiss(); model.showSettings(.permissions) },
+            openOnboarding: { dismiss(); model.showOnboarding() },
             openSession: { id in dismiss(); model.library.selection = id; model.showLibrary() },
             openLibrary: { dismiss(); model.showLibrary() },
             openSettings: { dismiss(); model.showSettings() },

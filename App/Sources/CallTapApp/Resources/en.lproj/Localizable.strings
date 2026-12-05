@@ -354,3 +354,5 @@
 "Waiting" = "Waiting";
 "macOS has not answered yet. A permission prompt for %@ may be open behind other windows: answer it, and this updates." = "macOS has not answered yet. A permission prompt for %@ may be open behind other windows: answer it, and this updates.";
 "No speech was recognized." = "No speech was recognized.";
+"Calls are not detected until you finish setup." = "Calls are not detected until you finish setup.";
+"Open the Welcome window" = "Open the Welcome window";

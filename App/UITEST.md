@@ -66,6 +66,7 @@ does nothing for a `MenuBarExtra(.window)`: automation needs a real click
 | Status block | `menu.status` | Title + subtitle by mode; while recording: "Recording Zoom · 12:04" timer ticking each second, two meters `menu.meter.remote` (Them) / `menu.meter.mic` (Me). |
 | Keep / Don't Record / Never for This App | `menu.keep`, `menu.discard`, `menu.never` | Only in Ask-mode pending state; call `keep()` / `discard()` / `neverForApp()`. Never adds the app to Settings › Apps › Never recorded. |
 | Record (detected) | `menu.recordDetected` | Manual mode only; starts recording the detected app. |
+| Finish setup | `menu.finishSetup` | Only while the Welcome window has not been finished (detection never starts before it). Click → menu closes, Welcome opens. |
 | Permission warning rows | `menu.permissionWarning.<id>` | One per missing required permission (microphone, systemAudio). Click → menu closes, Settings opens on Permissions. |
 | Health warning | `menu.healthWarning` | Shown when the remote track looks like a denied System Audio permission; click → Settings › Permissions. |
 | Last error | `menu.lastError` | Text of `SessionController.lastError`. |
