@@ -56,6 +56,8 @@ enum PermissionMapper {
     static let aeNotPermitted: OSStatus = -1743
     static let aeWouldRequireConsent: OSStatus = -1744
     static let aeProcessNotFound: OSStatus = -600
+    /// `AutomationPermissionGate.noAnswer` (errAETimeout): macOS did not answer in time.
+    static let aeNoAnswer: OSStatus = -1712
 
     static func items(_ r: PermissionReadings, _ c: PermissionContext) -> [PermissionItem] {
         var list = [
@@ -195,6 +197,13 @@ enum PermissionMapper {
             item.status = .unknown
             item.detail = L("Open \(b.browser.name) so CallTap can read this permission.")
             item.actions = [.openApp]
+        case aeNoAnswer?:
+            // A consent prompt for this browser is usually open somewhere
+            // (possibly behind other windows); macOS answers once it is closed.
+            item.status = .unknown
+            item.statusLabel = L("Waiting")
+            item.detail = L("macOS has not answered yet. A permission prompt for \(b.browser.name) may be open behind other windows: answer it, and this updates.")
+            item.actions = [.openSettings]
         case let code?:
             item.status = .unknown
             item.detail = L("macOS returned error \(String(code)).")

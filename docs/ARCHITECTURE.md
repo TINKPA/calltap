@@ -816,6 +816,22 @@ Live checks done on 2026-12-04 with the installed ad-hoc build:
   preflight still wins).
 - Every ad-hoc rebuild changes the code signature, so macOS forgets the
   Microphone grant and asks again. A release certificate (§9) ends this.
+- First real Phone call (Continuity, answered on the Mac, 2026-12-04) was
+  not recorded. `avconferenced` did open mic and output, but the app was
+  deaf: a `sample` showed all 14 cooperative-pool threads parked in
+  `AEDeterminePermissionToAutomateTarget`. With Safari and Chrome
+  Automation prompts left unanswered, that call blocks even with
+  `ask: false`, and the Permissions refresh started a new one every few
+  seconds from a `Task.detached` until the pool ran dry; the snapshot
+  consumer and the controller never ran again, so no recording and no log.
+  Every Automation check now goes through `AutomationPermissionGate`: its
+  own GCD queue, one call in flight per browser, callers give up after 3 s
+  (the row then says "Waiting"). After the fix the blocked calls sit on
+  `automation-check` threads only, and a simulated FaceTime call recorded,
+  compressed and transcribed end to end with the prompts still open.
+- A call kept on the iPhone (not answered on the Mac) never reaches the
+  Mac's audio: `callservicesd` only gets relay status messages. Nothing to
+  record there, by design.
 
 
 Decisions for the author:

@@ -53,9 +53,12 @@ enum BrowserScripting {
     static func permission(for bundleID: String, ask: Bool) -> AutomationPermission {
         guard dialects[bundleID] != nil else { return .unavailable(status: OSStatus(errAEEventNotHandled)) }
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else { return .notRunning }
-        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
-        guard let address = target.aeDesc else { return .unavailable(status: OSStatus(paramErr)) }
-        let status = AEDeterminePermissionToAutomateTarget(address, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), ask)
+        var kind = AutomationPermissionGate.Kind.readTabs
+        kind.ask = ask
+        // Through the gate: the system call can block while a prompt is open.
+        guard let status = AutomationPermissionGate.shared.statusBlocking(bundleID, kind, timeout: ask ? 300 : 2) else {
+            return .unavailable(status: AutomationPermissionGate.noAnswer)
+        }
         switch status {
         case noErr: return .granted
         case OSStatus(errAEEventNotPermitted): return .denied

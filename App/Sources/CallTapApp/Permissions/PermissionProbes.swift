@@ -4,6 +4,7 @@ import ApplicationServices
 import AudioCapture
 import CallTapCore
 import CoreServices
+import Detection
 import Foundation
 import ServiceManagement
 import Speech
@@ -81,14 +82,13 @@ final class LivePermissionProbes: PermissionProbing {
         return result
     }
 
-    /// `AEDeterminePermissionToAutomateTarget` blocks (and with `ask` waits for
-    /// the user), so it runs off the main actor.
+    /// Through `AutomationPermissionGate`: the system call can block for as
+    /// long as a consent prompt is open, so it never runs on the cooperative
+    /// pool, never twice at once for a browser, and a read gives up after a
+    /// few seconds (`PermissionMapper.aeNoAnswer`).
     nonisolated static func automationStatus(_ bundleID: String, ask: Bool) async -> OSStatus {
-        await Task.detached(priority: .userInitiated) {
-            let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
-            guard let desc = target.aeDesc else { return OSStatus(PermissionMapper.aeProcessNotFound) }
-            return AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, ask)
-        }.value
+        await AutomationPermissionGate.shared.status(bundleID, .any(ask: ask), timeout: ask ? 300 : 3)
+            ?? AutomationPermissionGate.noAnswer
     }
 
     func requestMicrophone() async {

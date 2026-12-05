@@ -1,6 +1,7 @@
 import AVFoundation
 import AudioCapture
 import CallTapCore
+import Detection
 import ServiceManagement
 import Speech
 import Testing
@@ -88,6 +89,11 @@ import UserNotifications
         #expect(map(PermissionMapper.aeProcessNotFound).actions == [.openApp])
         #expect(map(-1708).status == .unknown)
         #expect(map(-1708).detail?.contains("-1708") == true)
+        // The gate gave up: a prompt is open somewhere. Not "error -1712", and no Request (it would block too).
+        let waiting = map(PermissionMapper.aeNoAnswer)
+        #expect(waiting.statusLabel == "Waiting")
+        #expect(waiting.actions == [.openSettings])
+        #expect(PermissionMapper.aeNoAnswer == AutomationPermissionGate.noAnswer)
         let firefox = PermissionMapper.automation(.init(browser: KnownBrowser.all[5], running: true, automation: nil))
         #expect(firefox.status == .unavailable)
     }

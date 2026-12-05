@@ -351,3 +351,5 @@
 "Can't Check for Updates" = "无法检查更新";
 
 "macOS asked in Notification Center: click Allow on the CallTap notification there. If you dismissed it, use Open System Settings." = "macOS 已在通知中心询问：请在那条 CallTap 通知上点「允许」。如果已经关掉了，请用「打开系统设置」。";
+"Waiting" = "等待中";
+"macOS has not answered yet. A permission prompt for %@ may be open behind other windows: answer it, and this updates." = "macOS 还没有给出答复。可能有一个关于 %@ 的权限弹窗被其他窗口挡住了：回答它之后这里会自动更新。";

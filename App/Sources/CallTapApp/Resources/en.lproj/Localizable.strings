@@ -351,3 +351,5 @@
 "Can't Check for Updates" = "Can't Check for Updates";
 
 "macOS asked in Notification Center: click Allow on the CallTap notification there. If you dismissed it, use Open System Settings." = "macOS asked in Notification Center: click Allow on the CallTap notification there. If you dismissed it, use Open System Settings.";
+"Waiting" = "Waiting";
+"macOS has not answered yet. A permission prompt for %@ may be open behind other windows: answer it, and this updates." = "macOS has not answered yet. A permission prompt for %@ may be open behind other windows: answer it, and this updates.";
