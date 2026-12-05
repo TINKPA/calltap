@@ -176,6 +176,8 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private var lastControllerState: SessionController.State?
+
     private func controllerStateChanged(_ state: SessionController.State) {
         Log.session.info("state \(LiveStatus(state).logName, privacy: .public)")
         switch state {
@@ -185,12 +187,18 @@ final class AppModel: ObservableObject {
                 library.liveSessionID = s.id
                 Task { await library.reload() }
             }
+        case .listening where lastControllerState == .finishing, .idle where lastControllerState == .finishing:
+            // The folder was moved to the Trash (discarded, too short) or
+            // queued only after `.finishing` began: list what is there now.
+            library.liveSessionID = nil
+            Task { await library.reload() }
         default:
             if library.liveSessionID != nil {
                 library.liveSessionID = nil
                 Task { await library.reload() }
             }
         }
+        lastControllerState = state
         promptPanel?.update(for: state, mode: settings.value.startMode)
     }
 

@@ -288,6 +288,7 @@ struct TranscriptionPane: View {
             Section {
                 Toggle(L("Transcribe recordings"), isOn: $settings.transcriptionEnabled)
                     .accessibilityIdentifier("transcription.enabled")
+                    .accessibilityLabel(L("Transcribe recordings"))
                 Picker(L("Language"), selection: $settings.transcriptionLocale) {
                     ForEach(Self.sortedLocales(locales, current: settings.transcriptionLocale), id: \.self) { id in
                         Text(PermissionCenter.languageName(id)).tag(id)
@@ -332,6 +333,7 @@ struct SummaryPane: View {
             Section {
                 Toggle(L("Summarize transcripts"), isOn: $settings.summaryEnabled)
                     .accessibilityIdentifier("summary.enabled")
+                    .accessibilityLabel(L("Summarize transcripts"))
             } footer: {
                 FormFooter(L("Uses only the on-device model, never Private Cloud Compute. The summary's title names the recording unless you renamed it."))
             }
@@ -504,14 +506,14 @@ struct AdvancedPane: View {
     var body: some View {
         Form {
             Section {
-                field(L("Confirm a call after"), value: $tuning.startConfirm, unit: L("s"), id: "startConfirm")
-                field(L("Confirm a browser meeting after"), value: $tuning.browserStartConfirm, unit: L("s"),
+                field(L("Confirm a call after"), value: $tuning.startConfirm, range: 0.5...30, unit: L("s"), id: "startConfirm")
+                field(L("Confirm a browser meeting after"), value: $tuning.browserStartConfirm, range: 0.5...60, unit: L("s"),
                       id: "browserStartConfirm")
-                field(L("Stop after quiet for"), value: $tuning.idleLimit, unit: L("s"), id: "idleLimit")
-                field(L("Sound threshold"), value: $tuning.soundDB, unit: "dBFS", id: "soundDB")
-                field(L("Screen Sharing: discard if silent for"), value: $tuning.noRemoteSeconds, unit: L("s"),
+                field(L("Stop after quiet for"), value: $tuning.idleLimit, range: 1...300, unit: L("s"), id: "idleLimit")
+                field(L("Sound threshold"), value: $tuning.soundDB, range: -120...0, unit: "dBFS", id: "soundDB")
+                field(L("Screen Sharing: discard if silent for"), value: $tuning.noRemoteSeconds, range: 10...3600, unit: L("s"),
                       id: "noRemoteSeconds")
-                field(L("Screen Sharing: stop after silence of"), value: $tuning.remoteGoneSeconds, unit: L("s"),
+                field(L("Screen Sharing: stop after silence of"), value: $tuning.remoteGoneSeconds, range: 10...86400, unit: L("s"),
                       id: "remoteGoneSeconds")
                 HStack {
                     Spacer()
@@ -580,10 +582,14 @@ struct AdvancedPane: View {
         return copy == .default
     }
 
-    private func field(_ title: String, value: Binding<Double>, unit: String, id: String) -> some View {
-        LabeledContent(title) {
+    /// A number outside `range` is pulled back to its nearest end when entered.
+    private func field(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
+                       unit: String, id: String) -> some View {
+        let clamped = Binding<Double>(get: { value.wrappedValue },
+                                      set: { value.wrappedValue = min(max($0, range.lowerBound), range.upperBound) })
+        return LabeledContent(title) {
             HStack(spacing: 4) {
-                TextField(title, value: value, format: .number.precision(.fractionLength(0...1)))
+                TextField(title, value: clamped, format: .number.precision(.fractionLength(0...1)))
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
                     .frame(width: 70)

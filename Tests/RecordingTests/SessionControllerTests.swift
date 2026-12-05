@@ -160,6 +160,18 @@ final class Harness {
         #expect(try await h.manifests().count == 1)
     }
 
+    /// The Ask countdown running out is not the user choosing: a short call
+    /// nobody answered for is still trashed (§2).
+    @Test func unansweredShortCallIsTrashed() async throws {
+        let h = try await Harness(mode: .ask)
+        await h.start()
+        await h.tick(5)
+        #expect(h.controller.state == .recording(try #require(h.session)))
+        await h.tick(7, [.stopRecording(reason: .callEnded)], processes: [])
+        #expect(h.controller.state == .listening)
+        #expect(try await h.manifests().isEmpty)
+    }
+
     /// The detector discards a short call as `.tooShort` without knowing the
     /// user kept it or pressed Record: the controller keeps it anyway.
     @Test(arguments: [SessionController.Mode.ask, .manual])

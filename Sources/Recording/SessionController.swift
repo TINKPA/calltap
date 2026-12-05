@@ -209,10 +209,14 @@ public final class SessionController: ObservableObject {
     }
 
     /// The user confirmed in Ask mode.
-    public func keep() {
+    public func keep() { keep(userChose: true) }
+
+    /// `userChose` is false when the Ask countdown ran out with no answer:
+    /// that recording is still trashed if it ends shorter than the minimum.
+    private func keep(userChose: Bool) {
         guard case .pending(let session) = state, live?.session.id == session.id else { return }
         live?.askDeadline = nil
-        live?.userChose = true
+        if userChose { live?.userChose = true }
         state = .recording(session)
     }
 
@@ -491,7 +495,7 @@ public final class SessionController: ObservableObject {
 
     private func autoKeepIfDue() {
         guard let deadline = live?.askDeadline, clock.now >= deadline else { return }
-        keep()
+        keep(userChose: false)
     }
 
     /// Re-reads the target's objects from the live process list on every

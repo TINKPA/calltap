@@ -264,6 +264,8 @@ struct SessionDetailView: View {
                     }
                 case .unavailable(let reason):
                     Label(reason, systemImage: "info.circle").foregroundStyle(.secondary)
+                case .done:
+                    Label(L("No speech was recognized."), systemImage: "info.circle").foregroundStyle(.secondary)
                 default:
                     Text(item.processing.isBusy ? item.processing.label : L("No transcript yet."))
                         .foregroundStyle(.secondary)
