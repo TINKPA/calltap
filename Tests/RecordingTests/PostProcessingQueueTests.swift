@@ -368,6 +368,21 @@ final class QueueHarness: Sendable {
         #expect(await queue.pending().isEmpty)
     }
 
+    /// While its audio settles, a session reads "waiting", not "compressing".
+    @Test func unsettledAudioReportsWaitingNotWorking() async throws {
+        let h = QueueHarness()
+        let a = try await h.session("A")
+        h.unsettledUntil.value = [a.id: Date().addingTimeInterval(60)]
+        let queue = h.makeQueue()
+        var updates = queue.updates.makeAsyncIterator()
+        await queue.enqueue(a.id)
+        var seen: [PostProcessingQueue.Update] = []
+        while seen.count < 2, let u = await updates.next() { seen.append(u) }
+        #expect(seen.map(\.step) == [.compress, nil])
+        #expect(seen.last?.finished == false)
+        #expect(await queue.pending() == [a.id])
+    }
+
     @Test func newWorkWakesAWaitingQueue() async throws {
         let h = QueueHarness()
         let a = try await h.session("A"), b = try await h.session("B")

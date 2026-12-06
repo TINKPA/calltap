@@ -198,6 +198,8 @@ public actor PostProcessingQueue {
                     items[i].notBefore = deferral.until
                     save()
                 }
+                // Back to "waiting": the step did not start, so the UI must not keep showing it.
+                emit(item.id, nil)
                 Log.session.info("queue: \(item.id, privacy: .public) still being written; later")
                 continue
             } catch {
