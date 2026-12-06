@@ -110,7 +110,17 @@ final class LivePermissionProbes: PermissionProbing {
         _ = await Self.automationStatus(browserID, ask: true)
     }
 
+    /// macOS shows its Accessibility alert only the first time an app asks;
+    /// every later ask is silent. So the first press asks, later presses open
+    /// the Accessibility pane, where the switch is.
     func promptAccessibility() {
+        let asked = "io.github.tinkpa.calltap.accessibilityPrompted"
+        if AXIsProcessTrusted() { return }
+        if UserDefaults.standard.bool(forKey: asked) {
+            Task { @MainActor in SystemSettingsPane.accessibility.open() }
+            return
+        }
+        UserDefaults.standard.set(true, forKey: asked)
         let key = "AXTrustedCheckOptionPrompt" as CFString
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
