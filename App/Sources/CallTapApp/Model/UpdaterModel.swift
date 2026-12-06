@@ -14,11 +14,17 @@ final class UpdaterModel: ObservableObject {
     @Published private(set) var error: String?
 
     private let controller: SPUStandardUpdaterController
+    /// Sparkle sets the date when a check finishes, not when it starts.
+    private var lastCheckObservation: NSKeyValueObservation?
 
     init(automaticChecks: Bool) {
         controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil,
                                                   userDriverDelegate: nil)
         self.automaticChecks = automaticChecks
+        lastCheckObservation = controller.updater.observe(\.lastUpdateCheckDate, options: [.initial]) { [weak self] updater, _ in
+            let date = updater.lastUpdateCheckDate
+            Task { @MainActor in self?.lastCheck = date }
+        }
         if !Self.isConfigured { error = Self.notConfiguredMessage }
         if automaticChecks { start() }
     }
@@ -69,7 +75,6 @@ final class UpdaterModel: ObservableObject {
             return
         }
         controller.checkForUpdates(nil)
-        lastCheck = controller.updater.lastUpdateCheckDate ?? Date()
     }
 
     func setAutomaticChecks(_ on: Bool) {
