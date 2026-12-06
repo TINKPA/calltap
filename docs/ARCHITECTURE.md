@@ -231,8 +231,19 @@ Tap rules:
 Mic rules ("do no harm" to the call itself):
 
 - The mic is read straight from the HAL (an IO proc on the input device),
-  not `AVAudioEngine`. Never enable voice processing, never change any
-  device's sample rate, format or volume.
+  not `AVAudioEngine`. Never change any device's sample rate, format or
+  volume.
+- Exception: while another process runs a VoiceProcessingIO unit on the
+  built-in mic (a Phone/FaceTime call through avconferenced, a browser or
+  meeting app), the audio server adds channels to the mic's input stream and
+  a plain IO proc reads only the noise floor (measured on a real call:
+  −64 dB, jumping to speech level the moment the call ended). Then the mic
+  is read through our own VoiceProcessingIO unit (`VoiceProcessingInputIO`:
+  input only, silent output, least ducking), as Firefox does (Mozilla bug
+  1910888); concurrent units work and the call keeps its input (checked
+  with a stand-in holder process). Detected as "built-in transport and more
+  than one input channel"; a call that starts mid-recording arrives as a
+  stream-format change, and the rebuild switches path.
 - `InputDeviceChooser` picks the device: the default input, unless it is a
   wireless device no other process is capturing from (opening it would
   force the user's headset from A2DP into HFP); then the built-in mic, a

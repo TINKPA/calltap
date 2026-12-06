@@ -230,17 +230,30 @@ final class ProcessTapSession {
 
 // MARK: - Input device
 
-/// A started IO proc on one physical input device. Never enables voice
-/// processing and never changes the device's rate, format or volume.
+/// A started IO proc on one physical input device. Never changes the
+/// device's rate, format or volume, and opens voice processing only when
+/// another process already has (see `VoiceProcessingInputIO`).
 final class InputDeviceSession {
     let stream: CaptureStream
     let device: AudioObjectID
     let name: String
+    /// Recording through our own voice-processing unit, because the call app runs one.
+    let voiceProcessed: Bool
     private var io: HALInputIO?
+    private var vpio: VoiceProcessingInputIO?
 
     init(device: AudioObjectID) throws {
         self.device = device
         name = AudioObject.string(device, kAudioObjectPropertyName) ?? "Unknown input"
+        if VoiceProcessingInputIO.isVoiceProcessed(device) {
+            let vpio = try VoiceProcessingInputIO(device: device)
+            self.vpio = vpio
+            stream = vpio.stream
+            voiceProcessed = true
+            Log.capture.info("\(self.name, privacy: .public) is voice-processed by another app; recording through voice processing")
+            return
+        }
+        voiceProcessed = false
         let streams = AudioObject.objects(device, kAudioDevicePropertyStreams, scope: kAudioObjectPropertyScopeInput)
         let buffers = AudioObject.bufferChannels(device, scope: kAudioObjectPropertyScopeInput)
         guard let first = streams.first.flatMap(AudioObject.streamFormat), let firstBuffer = buffers.first,
@@ -264,11 +277,16 @@ final class InputDeviceSession {
                             bytesPerFrame: firstBuffer * MemoryLayout<Float>.size, stream: stream)
     }
 
-    func start() throws { try io?.start() }
+    func start() throws {
+        try io?.start()
+        try vpio?.start()
+    }
 
     func invalidate() {
         io?.invalidate()
         io = nil
+        vpio?.invalidate()
+        vpio = nil
     }
 
     deinit { invalidate() }

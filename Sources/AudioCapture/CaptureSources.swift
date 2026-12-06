@@ -146,14 +146,18 @@ final class InputDeviceSource: CaptureSource, @unchecked Sendable {
         deviceUsed(session.name)
         let onChange = onChange
         let device = session.device
-        sessionListeners = [
+        // Through voice processing the unit converts to our fixed format, and
+        // its own channel changes must not trigger a rebuild loop.
+        let formatListeners = session.voiceProcessed ? [] : [
             PropertyListener(object: device, selector: kAudioDevicePropertyNominalSampleRate,
                              queue: queue) { onChange(.sampleRateChanged) },
             PropertyListener(object: device, selector: kAudioDevicePropertyStreamConfiguration,
                              scope: kAudioObjectPropertyScopeInput, queue: queue) { onChange(.streamFormatChanged) },
+        ]
+        sessionListeners = (formatListeners + [
             PropertyListener(object: device, selector: kAudioDevicePropertyDeviceIsAlive,
                              queue: queue) { onChange(.inputDeviceChanged) },
-        ].compactMap { $0 }
+        ]).compactMap { $0 }
         return session.stream
     }
 
